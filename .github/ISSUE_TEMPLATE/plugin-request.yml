@@ -1,0 +1,19 @@
+name: Plugin request
+description: Propose a public plugin for review
+body:
+  - type: input
+    id: source
+    attributes:
+      label: Public release or repository URL
+    validations:
+      required: true
+  - type: textarea
+    id: purpose
+    attributes:
+      label: What would this plugin let OMP users do?
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Required permissions, dependencies, license and supported OMP versions

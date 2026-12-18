@@ -1,0 +1,31 @@
+{
+  "name": "actu4l-human",
+  "owner": {
+    "name": "Actu4l-Human"
+  },
+  "metadata": {
+    "description": "Independently released plugins for Oh My Pi, curated by Actu4l-Human."
+  },
+  "plugins": [
+    {
+      "name": "omniroute",
+      "description": "Connect Oh My Pi to a self-hosted OmniRoute gateway for model discovery, streaming chat, tools, media and usage reports.",
+      "version": "4.2.0",
+      "source": {
+        "source": "github",
+        "repo": "Actu4l-Human/omp-omniroute",
+        "ref": "v4.2.0",
+        "sha": "0f8ec710c1de501e1eb0cf50d79bcea65ec35495"
+      },
+      "author": {
+        "name": "Actu4l-Human"
+      },
+      "homepage": "https://github.com/Actu4l-Human/omp-omniroute",
+      "repository": "https://github.com/Actu4l-Human/omp-omniroute",
+      "license": "AGPL-3.0-or-later",
+      "category": "providers",
+      "keywords": ["gateway", "models", "media", "usage"],
+      "tags": ["provider", "self-hosted"]
+    }
+  ]
+}

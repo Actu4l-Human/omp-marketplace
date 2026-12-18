@@ -1,0 +1,64 @@
+name: Check plugin releases
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-updates
+  cancel-in-progress: false
+
+jobs:
+  propose:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Validate new releases without executing plugins
+        run: node scripts/check-updates.mjs --write
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Propose one catalog-only pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          file=.omp-plugin/marketplace.json
+          if git diff --quiet -- "$file"; then
+            echo 'No new stable versions.'
+            exit 0
+          fi
+          branch="automation/plugin-releases-$(git hash-object "$file")"
+          existing=$(gh pr list --base main --state open --json url,headRefName --jq '[.[] | select(.headRefName | startswith("automation/plugin-releases-"))][0].url // empty')
+          if [[ -n "$existing" ]]; then
+            echo "Awaiting review: $existing"
+            exit 0
+          fi
+          previous=$(gh pr list --base main --head "$branch" --state closed --json url --jq '.[0].url // empty')
+          if [[ -n "$previous" ]]; then
+            echo "This catalog revision was already reviewed: $previous"
+            exit 0
+          fi
+          # Never force-push a branch or interpolate catalog text into a shell command.
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git commit -m 'chore: update verified plugin releases' -- "$file"
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$branch"
+          gh pr create --base main --head "$branch" --title 'chore: update verified plugin releases' \
+            --body 'Review each upstream release and its pinned commit. Require a green Marketplace run on this head before merging. If GitHub suppresses or holds bot-triggered checks, approve them or run Marketplace manually on this branch. Delete the branch after merging.'

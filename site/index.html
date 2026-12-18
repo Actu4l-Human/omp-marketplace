@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>actu4l-human · OMP plugin marketplace</title>
+  <meta name="description" content="Plugins for oh-my-pi (OMP), published by Actu4l-Human. Add the marketplace once, then install listed plugins from the terminal or an OMP session.">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body data-marketplace-source="Actu4l-Human/omp-marketplace" data-marketplace-name="actu4l-human">
+  <a class="skip-link" href="#plugins">Skip to plugins</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="./" aria-label="actu4l-human marketplace home">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <rect x="2" y="2" width="28" height="28" rx="7" class="mark-bg"/>
+          <path d="M8 11.5 16 7l8 4.5v9L16 25l-8-4.5z" class="mark-line"/>
+          <path d="M8 11.5 16 16l8-4.5M16 16v9" class="mark-line"/>
+          <circle cx="16" cy="16" r="2.4" class="mark-dot"/>
+        </svg>
+        <span class="brand-text">
+          <span class="brand-name" data-bind="marketplace-name">actu4l-human</span>
+          <span class="brand-sub">OMP plugin marketplace</span>
+        </span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="#install">Install</a>
+        <a href="#plugins">Plugins</a>
+        <a href="https://github.com/Actu4l-Human/omp-marketplace" rel="noopener">Source</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero wrap" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>oh-my-pi marketplace</p>
+        <h1 id="hero-title">Plugins for <span class="accent">Oh My Pi</span></h1>
+        <p class="lede" data-bind="catalog-description">A catalog of plugins for oh-my-pi (OMP), maintained by Actu4l-Human.</p>
+        <dl class="facts" aria-label="Catalog summary">
+          <div class="fact">
+            <dt>Marketplace</dt>
+            <dd><code data-bind="marketplace-name">actu4l-human</code></dd>
+          </div>
+          <div class="fact" id="fact-count" hidden>
+            <dt>Listings</dt>
+            <dd data-bind="plugin-count">—</dd>
+          </div>
+        </dl>
+      </div>
+
+      <section id="install" class="console" aria-labelledby="install-title">
+        <div class="console-bar" aria-hidden="true">
+          <span class="console-light"></span><span class="console-light"></span><span class="console-light"></span>
+          <span class="console-title">install</span>
+        </div>
+        <div class="console-body">
+          <div class="console-head">
+            <h2 id="install-title">Install in two steps</h2>
+            <fieldset class="mode-switch">
+              <legend class="visually-hidden">Show commands for</legend>
+              <label><input type="radio" name="mode" value="cli" checked><span>Terminal</span></label>
+              <label><input type="radio" name="mode" value="session"><span>OMP session</span></label>
+            </fieldset>
+          </div>
+
+          <ol class="steps">
+            <li class="step">
+              <p class="step-label">Add the marketplace</p>
+              <div class="cmd">
+                <code class="cmd-text" id="cmd-add">omp plugin marketplace add Actu4l-Human/omp-marketplace</code>
+                <button type="button" class="copy" data-copy-target="cmd-add" aria-label="Copy marketplace add command">Copy</button>
+              </div>
+            </li>
+            <li class="step">
+              <p class="step-label" id="install-step-label">Install a plugin</p>
+              <div class="cmd">
+                <code class="cmd-text" id="cmd-install">omp plugin install &lt;plugin&gt;@actu4l-human</code>
+                <button type="button" class="copy" data-copy-target="cmd-install" aria-label="Copy plugin install command" disabled>Copy</button>
+              </div>
+            </li>
+          </ol>
+
+          <p class="console-note">Restart OMP to load the plugin. Already installed manually? <a href="https://github.com/Actu4l-Human/omp-marketplace/blob/main/docs/installation.md#migrate-a-manual-install">Migrate your existing copy</a> first.</p>
+
+          <details class="upkeep">
+            <summary>Keeping plugins current</summary>
+            <div class="upkeep-body">
+              <p>Refresh the catalog, then upgrade an installed plugin to the version it lists.</p>
+              <div class="cmd">
+                <code class="cmd-text" id="cmd-update">omp plugin marketplace update actu4l-human</code>
+                <button type="button" class="copy" data-copy-target="cmd-update" aria-label="Copy catalog update command">Copy</button>
+              </div>
+              <div class="cmd">
+                <code class="cmd-text" id="cmd-upgrade">omp plugin upgrade &lt;plugin&gt;@actu4l-human</code>
+                <button type="button" class="copy" data-copy-target="cmd-upgrade" aria-label="Copy plugin upgrade command" disabled>Copy</button>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <section id="plugins" class="catalog wrap" aria-labelledby="plugins-title" tabindex="-1">
+      <div class="catalog-head">
+        <div>
+          <h2 id="plugins-title">Plugins</h2>
+          <p class="catalog-sub">Every install command below targets this marketplace. Source, release and commit links come straight from the catalog.</p>
+        </div>
+        <form class="toolbar" role="search" id="toolbar" hidden>
+          <div class="field field-search">
+            <label for="q">Search plugins</label>
+            <div class="search-box">
+              <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
+              <input id="q" name="q" type="search" autocomplete="off" spellcheck="false" placeholder="Name, keyword, tag…" aria-describedby="q-hint">
+              <kbd aria-hidden="true">/</kbd>
+            </div>
+            <span class="visually-hidden" id="q-hint">Press slash anywhere on the page to jump to search.</span>
+          </div>
+          <div class="field field-category">
+            <label for="category">Category</label>
+            <select id="category" name="category">
+              <option value="">All categories</option>
+            </select>
+          </div>
+        </form>
+      </div>
+
+      <p class="results-status" id="results-status" role="status" aria-live="polite"></p>
+
+      <div class="state state-loading" data-state-view="loading" aria-hidden="true" hidden>
+        <div class="skeleton"><span></span><span></span><span></span></div>
+      </div>
+
+      <ul class="plugin-list" id="plugin-list" aria-labelledby="plugins-title" hidden></ul>
+
+      <div class="state state-empty" data-state-view="empty" hidden>
+        <p class="state-title">No plugins match these filters.</p>
+        <p>Try a shorter search, or clear the filters to see every listing.</p>
+        <button type="button" class="button" id="clear-filters">Clear filters</button>
+      </div>
+
+      <div class="state state-none" data-state-view="none" hidden>
+        <p class="state-title">This marketplace has no listings yet.</p>
+        <p>The catalog loaded, but it does not list any plugins.</p>
+      </div>
+
+      <div class="state state-error" data-state-view="error" role="alert" hidden>
+        <p class="state-title">The plugin catalog could not be loaded.</p>
+        <p id="error-detail">Check your connection and try again.</p>
+        <p class="state-actions">
+          <button type="button" class="button" id="retry">Try again</button>
+          <a class="button button-ghost" href="marketplace.json">Open marketplace.json</a>
+          <a class="button button-ghost" href="https://github.com/Actu4l-Human/omp-marketplace" rel="noopener">Marketplace repository</a>
+        </p>
+        <p class="state-hint">Adding the marketplace (step 1 above) does not depend on this page.</p>
+      </div>
+
+      <noscript>
+        <div class="state">
+          <p class="state-title">The plugin list needs JavaScript.</p>
+          <p>The catalog itself is plain JSON: <a href="marketplace.json">marketplace.json</a>. Install a listed plugin with <code>omp plugin install &lt;plugin&gt;@actu4l-human</code>.</p>
+        </div>
+      </noscript>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p>Catalog: <a href="marketplace.json">marketplace.json</a> · Source: <a href="https://github.com/Actu4l-Human/omp-marketplace" rel="noopener">Actu4l-Human/omp-marketplace</a></p>
+      <p class="footer-quiet">Static page. No cookies, analytics or third-party requests.</p>
+    </div>
+  </footer>
+
+  <p class="visually-hidden" id="copy-status" role="status" aria-live="polite"></p>
+</body>
+</html>

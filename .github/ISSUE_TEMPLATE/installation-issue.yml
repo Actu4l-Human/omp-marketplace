@@ -1,0 +1,18 @@
+name: Installation issue
+description: Report a marketplace installation or upgrade problem
+body:
+  - type: markdown
+    attributes:
+      value: Omit secrets, private gateway URLs, prompts and raw logs. Use SECURITY.md for sensitive reports.
+  - type: input
+    id: versions
+    attributes:
+      label: OS, OMP version, plugin ID and version
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Installation scope, steps and sanitized error
+    validations:
+      required: true

@@ -1,0 +1,39 @@
+# OMP Marketplace
+
+Install independently released [Oh My Pi](https://github.com/can1357/oh-my-pi) plugins through OMP's native marketplace. No npm login or custom installer is needed.
+
+[Browse plugins](https://actu4l-human.github.io/omp-marketplace/) · [Catalog](.omp-plugin/marketplace.json) · [Installation and migration](docs/installation.md) · [Compatibility](docs/compatibility.md)
+
+## Install OmniRoute
+
+If you already load OmniRoute manually, [move the existing copy aside](docs/installation.md#migrate-a-manual-install) first. From a terminal with OMP and Git on `PATH`:
+
+```sh
+omp plugin marketplace add Actu4l-Human/omp-marketplace
+omp plugin install omniroute@actu4l-human
+```
+
+Quit and relaunch OMP. Run `/login omniroute` and enter your own gateway URL and key in the prompts. Check `/omniroute status` and use `/model` to select a model. Never paste credentials into a command, issue or pull request.
+
+| Plugin | Use it for | License |
+| --- | --- | --- |
+| [OmniRoute](https://github.com/Actu4l-Human/omp-omniroute) | Model discovery, streaming chat, tools, media and usage on your self-hosted gateway | AGPL-3.0-or-later |
+
+## Browse and update
+
+In OMP, `/marketplace` opens the browser. Add the source only once per profile. To check for updates from a shell:
+
+```sh
+omp plugin marketplace update actu4l-human
+omp plugin upgrade --dry-run
+```
+
+To install the catalog's current version, run `omp plugin upgrade omniroute@actu4l-human` and restart OMP. Refreshing the catalog alone does not upgrade plugins.
+
+## Trust and maintenance
+
+The [native catalog](.omp-plugin/marketplace.json) is the source of truth for OMP and the storefront. Each entry identifies a published GitHub release, its tag and full commit SHA. Plugins run with your local privileges. Verify the publisher and review the [security policy](SECURITY.md) before installing.
+
+[Add a plugin](CONTRIBUTING.md) · [Publish a release](docs/publishing.md) · [Troubleshoot](docs/troubleshooting.md)
+
+The [MIT license](LICENSE) covers this catalog and its tooling. Plugin code stays in its own repository and retains its own license.
