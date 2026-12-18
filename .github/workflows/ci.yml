@@ -21,15 +21,32 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          fetch-depth: 0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
           package-manager-cache: false
-      - run: npm test
-      - run: npm run validate
+      - if: github.event_name != 'push'
+        run: npm test
+      - if: github.event_name != 'push'
+        run: npm run validate
         env:
           GH_TOKEN: ${{ github.token }}
+      # The build validates the local catalog offline before copying public files.
+      - run: npm run build
+      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist
+
+  scan:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - name: Check for exposed credentials
         shell: bash
         run: |
@@ -38,13 +55,9 @@ jobs:
           tar -xzf "$RUNNER_TEMP/scanner.tgz" -C "$RUNNER_TEMP" gitleaks
           "$RUNNER_TEMP/gitleaks" dir --redact --no-banner .
           "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts=HEAD .
-      - run: npm run build
-      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        with:
-          path: dist
 
   install:
+    if: github.event_name != 'push'
     needs: validate
     name: Install on ${{ matrix.os }} (OMP ${{ matrix.omp }})
     runs-on: ${{ matrix.os }}
@@ -68,8 +81,12 @@ jobs:
       - run: npm run smoke
 
   pages:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [validate, install]
+    needs: [validate, scan, install]
+    # Push intentionally skips scan and install; manual deploys require both.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && needs.validate.result == 'success' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && needs.scan.result == 'success' && needs.install.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
