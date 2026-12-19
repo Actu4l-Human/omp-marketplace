@@ -10,12 +10,12 @@
     {
       "name": "omniroute",
       "description": "Connect Oh My Pi to a self-hosted OmniRoute gateway for model discovery, streaming chat, tools, media and usage reports.",
-      "version": "4.4.1",
+      "version": "5.0.0",
       "source": {
         "source": "github",
         "repo": "Actu4l-Human/omp-omniroute",
-        "ref": "v4.4.1",
-        "sha": "0c0cf0b60ef6bfc39b05e60e25d9b9282d237808"
+        "ref": "v5.0.0",
+        "sha": "bd1cec75dcaed267ca6bbe9b33b1b8ad17bf6424"
       },
       "author": {
         "name": "Actu4l-Human"
