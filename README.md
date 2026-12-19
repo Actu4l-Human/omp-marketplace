@@ -37,3 +37,5 @@ The [native catalog](.omp-plugin/marketplace.json) is the source of truth for OM
 [Add a plugin](CONTRIBUTING.md) · [Publish a release](docs/publishing.md) · [Troubleshoot](docs/troubleshooting.md)
 
 The [MIT license](LICENSE) covers this catalog and its tooling. Plugin code stays in its own repository and retains its own license.
+
+<!-- Temporary App verification. Do not merge. -->
