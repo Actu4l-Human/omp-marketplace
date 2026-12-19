@@ -194,7 +194,7 @@ function isPublishedRelease(release) {
     && typeof release.published_at === 'string' && Number.isFinite(Date.parse(release.published_at));
 }
 
-function compareVersions(a, b) {
+export function compareVersions(a, b) {
   const left = a.split('.');
   const right = b.split('.');
   for (let i = 0; i < 3; i++) {

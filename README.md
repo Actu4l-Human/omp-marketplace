@@ -6,6 +6,8 @@ Install independently released [Oh My Pi](https://github.com/can1357/oh-my-pi) p
 
 ## Install OmniRoute
 
+**OmniRoute 6 requires OMP 19.8.4 or newer.** Check `omp --version` before installing or upgrading. On an older host, [keep your compatible v5 installation](docs/installation.md#upgrading-from-omniroute-5).
+
 If you already load OmniRoute manually, [move the existing copy aside](docs/installation.md#migrate-a-manual-install) first. From a terminal with OMP and Git on `PATH`:
 
 ```sh
@@ -17,7 +19,7 @@ Quit and relaunch OMP. Run `/login omniroute` and enter your own gateway URL and
 
 | Plugin | Use it for | License |
 | --- | --- | --- |
-| [OmniRoute](https://github.com/Actu4l-Human/omp-omniroute) | Model discovery, streaming chat, tools, media and usage on your self-hosted gateway | AGPL-3.0-or-later |
+| [OmniRoute](https://github.com/Actu4l-Human/omp-omniroute) | Model discovery, streaming chat, tools, media, role previews and usage on your self-hosted gateway | AGPL-3.0-or-later |
 
 ## Browse and update
 
