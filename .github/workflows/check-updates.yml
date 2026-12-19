@@ -16,9 +16,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: write
-      pull-requests: write
+    environment: automation
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -31,12 +29,25 @@ jobs:
         run: node scripts/check-updates.mjs --write
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Mint a repository-scoped proposal token
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.AUTOMATION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - name: Propose one catalog-only pull request
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          BOT_ID: ${{ vars.AUTOMATION_APP_BOT_ID }}
         shell: bash
         run: |
           set -euo pipefail
+          test "$APP_SLUG" = actu4l-automation
+          test -n "$BOT_ID"
+          test "$(gh api 'users/actu4l-automation%5Bbot%5D' --jq .id)" = "$BOT_ID"
           file=.omp-plugin/marketplace.json
           if git diff --quiet -- "$file"; then
             echo 'No new stable versions.'
@@ -54,11 +65,11 @@ jobs:
             exit 0
           fi
           # Never force-push a branch or interpolate catalog text into a shell command.
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git config user.name 'actu4l-automation[bot]'
+          git config user.email "${BOT_ID}+actu4l-automation[bot]@users.noreply.github.com"
           git switch -c "$branch"
           git commit -m 'chore: update verified plugin releases' -- "$file"
           gh auth setup-git
           git push origin "HEAD:refs/heads/$branch"
           gh pr create --base main --head "$branch" --title 'chore: update verified plugin releases' \
-            --body 'Review each upstream release and its pinned commit. Require a green Marketplace run on this head before merging. If GitHub suppresses or holds bot-triggered checks, approve them or run Marketplace manually on this branch. Delete the branch after merging.'
+            --body 'Review each upstream release and its pinned commit. The App starts Marketplace CI automatically. Require all six checks on this head before merging.'
