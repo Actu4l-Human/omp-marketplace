@@ -7,6 +7,7 @@ import {createServer} from 'node:http';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {promisify} from 'node:util';
+import {compareVersions} from './catalog.mjs';
 
 const run = promisify(execFile);
 const root = resolve(import.meta.dirname, '..');
@@ -63,6 +64,8 @@ const server = createServer(async (req, res) => {
 });
 
 const home = await mkdtemp(join(tmpdir(), 'omp-market-'));
+// OMP can move a session launched in HOME to the system temp directory.
+const workspace = join(home,'workspace');
 const config = join(home, '.omp');
 const migration = join(config,'profiles','migration');
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(PATH|SYSTEMROOT|WINDIR|COMSPEC|PATHEXT)$/i.test(k)));
@@ -70,14 +73,14 @@ Object.assign(env, {HOME:home, USERPROFILE:home, TMPDIR:home, TEMP:home, TMP:hom
   XDG_CONFIG_HOME:join(home,'config'), XDG_CACHE_HOME:join(home,'cache'), XDG_DATA_HOME:join(home,'data'),
   PI_TEST_RUNTIME:'1', PI_AI_CODEX_CLIENT_VERSION:'0.172.0', NODE_ENV:'test', CI:'1', DO_NOT_TRACK:'1', NO_COLOR:'1', TERM:'dumb',
   GIT_TERMINAL_PROMPT:'0', GIT_CONFIG_GLOBAL:join(home,'empty.gitconfig'), BUN_INSTALL_CACHE_DIR:join(home,'bun-cache')});
-async function omp(args, extra = {}, input) {
-  const child = run(binary, args, {cwd:home, env:{...env,...extra}, timeout:90_000, maxBuffer:4_000_000});
+async function omp(args, extra = {}, input, until = '/omniroute status') {
+  const child = run(binary, args, {cwd:workspace, env:{...env,...extra}, timeout:90_000, maxBuffer:4_000_000});
   if (input) {
     const stdin = child.child.stdin;
     let output = '';
     child.child.stdout.on('data', chunk => {
       output += chunk;
-      if (output.includes('/omniroute status') && !stdin.writableEnded) stdin.end();
+      if (output.includes(until) && !stdin.writableEnded) stdin.end();
     });
     stdin.write(JSON.stringify(input) + '\n');
   } else child.child.stdin.end();
@@ -103,10 +106,15 @@ async function verifyInstall(entry, profile = config) {
 }
 
 try {
+  await mkdir(workspace);
   await mkdir(join(config,'agent'),{recursive:true});
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
   const host = (await omp(['--version'])).trim();
+  const version = /^omp\/(\d+\.\d+\.\d+)$/.exec(host)?.[1];
+  assert.ok(version, 'Expected a stable OMP release');
+  const minimum = '19.8.4';
+  const supported = compareVersions(version, minimum) >= 0;
   console.log(`${host}: ${published ? 'published' : 'checkout'} marketplace`);
   const gateway = {OMNIROUTE_BASE_URL:`http://127.0.0.1:${server.address().port}/v1`, OMNIROUTE_API_KEY:key,
     HTTP_PROXY:'http://127.0.0.1:1', HTTPS_PROXY:'http://127.0.0.1:1', NO_PROXY:'127.0.0.1'};
@@ -116,12 +124,47 @@ try {
     assert.deepEqual(result.models.map(row => row.selector), [`omniroute/${model}`]);
     assert.ok(reads > before, 'expected fresh authenticated discovery');
   };
+  const isolated = ['--no-lsp','--no-skills','--no-rules','--no-context-files','--no-session','--no-title'];
+  async function exerciseChat(profileFlags = []) {
+    const flags = [...profileFlags,'--model',`omniroute/${model}`,'--tools','read',...isolated];
+    const lines = await omp([...flags,'--mode','rpc'],gateway,{type:'prompt',id:'menu',message:'/omniroute help status'});
+    assert.ok(lines.split('\n').some(line => {
+      if (!line.trim()) return false;
+      const frame = JSON.parse(line);
+      return frame.type === 'extension_ui_request' && frame.method === 'notify' && frame.message.includes('/omniroute status');
+    }), 'missing OmniRoute command reply');
+    assert.equal(posts,0);
+    await writeFile(join(workspace,'proof.txt'),marker);
+    const output = await omp([...flags,'--mode','json','-p','Read proof.txt and confirm.'],gateway);
+    assert.ok(output.includes('Catalog smoke complete.'));
+    assert.equal(posts,2);
+    console.log('Discovery, slash command, streaming and read-tool round trip passed');
+  }
+  async function verifyRefusal(profile, flags = []) {
+    const before = [reads,posts];
+    const listing = JSON.parse(await omp([...flags,'models','find','omniroute','--kind','all','--json'],gateway));
+    assert.deepEqual(listing.models,[]);
+    // RPC requires a selectable model. A separate static fixture lets us distinguish
+    // an intentional local refusal from a missing or broken extension.
+    await writeFile(join(profile,'agent','models.yml'),JSON.stringify({providers:{'smoke-only':{
+      baseUrl:gateway.OMNIROUTE_BASE_URL,api:'openai-completions',apiKey:'fixture-unused',models:[{id:'unused',name:'Unused fixture'}],
+    }}}),{flag:'wx'});
+    const lines = await omp([...flags,...isolated,'--offline','--mode','rpc','--model','smoke-only/unused'],gateway,
+      {type:'get_available_commands',id:'commands'},'get_available_commands');
+    const response = lines.trim().split('\n').map(line => JSON.parse(line)).find(frame => frame.type === 'response' && frame.id === 'commands');
+    assert.equal(response?.success,true);
+    const commands = response.data.commands.filter(command => command.name === 'omniroute');
+    assert.equal(commands.length,1);
+    assert.ok(commands[0].description.includes(`requires OMP ${minimum}`), 'missing OmniRoute upgrade guidance');
+    assert.deepEqual([reads,posts],before,'unsupported host contacted the gateway');
+    console.log('Unsupported host: local upgrade guidance and no gateway requests');
+  }
   const stage = join(home,'catalog');
   if (!published) {
     await mkdir(join(stage,'.omp-plugin'),{recursive:true});
     const flags = ['--profile','migration'];
     const migrate = (...args) => omp([...flags,'plugin',...args]);
-    const previous = {...omni,version:'4.1.0',source:{...omni.source,ref:'v4.1.0',sha:'db010a6862531dbdae35a6c47722be18669b0257'}};
+    const previous = {...omni,version:'5.0.0',source:{...omni.source,ref:'v5.0.0',sha:'bd1cec75dcaed267ca6bbe9b33b1b8ad17bf6424'}};
     await writeFile(join(stage,catalogFile),JSON.stringify({...catalog,plugins:[previous]}));
     await migrate('marketplace','add',stage);
     await migrate('install',id);
@@ -135,10 +178,12 @@ try {
     await rename(manual,join(home,'previous-install'));
     await migrate('install',id);
     await verifyInstall(previous,migration);
+    if (!supported) await exerciseChat(flags);
     await cp(join(root,catalogFile),join(stage,catalogFile));
     await migrate('marketplace','update',catalog.name);
     await migrate('upgrade',id);
     await verifyInstall(omni,migration);
+    if (!supported) await verifyRefusal(migration,flags);
     await migrate('uninstall',id);
     await migrate('marketplace','remove',catalog.name);
     assert.equal((await readJson(join(home,'previous-install','package.json'))).version,previous.version);
@@ -153,20 +198,10 @@ try {
     await plugin('install',pluginId);
     await verifyInstall(entry);
   }
-  await discover();
-  const flags = ['--model',`omniroute/${model}`,'--tools','read','--no-lsp','--no-skills','--no-rules','--no-context-files','--no-session','--no-title'];
-  const lines = await omp([...flags,'--mode','rpc'],gateway,{type:'prompt',id:'menu',message:'/omniroute help status'});
-  assert.ok(lines.split('\n').some(line => {
-    if (!line.trim()) return false;
-    const frame = JSON.parse(line);
-    return frame.type === 'extension_ui_request' && frame.method === 'notify' && frame.message.includes('/omniroute status');
-  }), 'missing OmniRoute command reply');
-  assert.equal(posts,0);
-  await writeFile(join(home,'proof.txt'),marker);
-  const output = await omp([...flags,'--mode','json','-p','Read proof.txt and confirm.'],gateway);
-  assert.ok(output.includes('Catalog smoke complete.'));
-  assert.equal(posts,2);
-  console.log('Discovery, slash command, streaming and read-tool round trip passed');
+  if (supported) {
+    await discover();
+    await exerciseChat();
+  } else await verifyRefusal(config);
   for (const entry of catalog.plugins) {
     const pluginId = `${entry.name}@${catalog.name}`;
     await plugin('uninstall',pluginId);
