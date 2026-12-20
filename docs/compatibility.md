@@ -4,7 +4,7 @@ The catalog targets OMP's [native marketplace](https://github.com/can1357/oh-my-
 
 | Plugin | Minimum OMP | Runtime | Configuration |
 | --- | --- | --- | --- |
-| [OmniRoute 6](https://github.com/Actu4l-Human/omp-omniroute/releases/tag/v6.0.0) | 19.8.4 | TypeScript extension via `omp.extensions` | [Sign-in, permissions and controls](https://github.com/Actu4l-Human/omp-omniroute/blob/v6.0.0/docs/configuration.md) |
+| [OmniRoute 6.1.0](https://github.com/Actu4l-Human/omp-omniroute/releases/tag/v6.1.0) | 19.8.4 | TypeScript extension via `omp.extensions` | [Sign-in, permissions and controls](https://github.com/Actu4l-Human/omp-omniroute/blob/v6.1.0/docs/configuration.md) |
 
 Use a stable OMP release. The marketplace can install a plugin even when the host is too old to run it. OmniRoute 6 refuses to activate on unsupported hosts and offers local upgrade guidance. See [upgrading from OmniRoute 5](installation.md#upgrading-from-omniroute-5). Node 24 is used for catalog maintenance and tests, not required by the installer for OmniRoute.
 

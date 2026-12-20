@@ -19,7 +19,7 @@ Quit and relaunch OMP. Run `/login omniroute` and enter your own gateway URL and
 
 | Plugin | Use it for | License |
 | --- | --- | --- |
-| [OmniRoute](https://github.com/Actu4l-Human/omp-omniroute) | Model discovery, streaming chat, tools, media, role previews and usage on your self-hosted gateway | AGPL-3.0-or-later |
+| [OmniRoute](https://github.com/Actu4l-Human/omp-omniroute) | Model discovery, streaming chat, tools, media, role previews, request diagnostics and usage on your self-hosted gateway | AGPL-3.0-or-later |
 
 ## Browse and update
 
