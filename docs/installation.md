@@ -4,7 +4,7 @@ Use a current stable OMP and Git. The [compatibility page](compatibility.md) exp
 
 ## Upgrading from OmniRoute 5
 
-Run `omp --version` first. **Upgrade to stable OMP 19.8.4 or newer before installing OmniRoute 6.** The marketplace lists one release, not one per host. If you need an older host, keep your compatible v5 install and do not enable automatic upgrades. If v6 is already installed, remove only that copy in the original scope and follow the [v5.0.0 rollback instructions](https://github.com/Actu4l-Human/omp-omniroute/blob/v6.0.0/docs/configuration.md#upgrade-and-rollback). A named upgrade cannot select v5 while the catalog lists v6.
+Run `omp --version` first. **Upgrade to stable OMP 19.8.4 or newer before installing OmniRoute 6.** The marketplace lists one release, not one per host. If you need an older host, keep your compatible v5 install and do not enable automatic upgrades. If v6 is already installed, remove only that copy in the original scope and follow the [v5.0.0 rollback instructions](https://github.com/Actu4l-Human/omp-omniroute/blob/v6.1.0/docs/configuration.md#upgrade-and-rollback). A named upgrade cannot select v5 while the catalog lists v6.
 
 On a supported host, [refresh and upgrade](#updates-and-removal), then quit and relaunch OMP. Keep your existing credentials, gateway binding, model IDs and overrides. Run `/omniroute setup check`, `/omniroute status refresh` and `/omniroute route roles validate`. Role comparison is now read-only: change assignments in `/model` → **Roles** and apply presets with `/modelpreset`.
 
