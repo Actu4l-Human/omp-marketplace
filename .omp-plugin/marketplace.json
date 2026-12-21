@@ -34,6 +34,37 @@
         "provider",
         "self-hosted"
       ]
+    },
+    {
+      "name": "observability",
+      "description": "Requires OMP 19.8.6 or newer. Export OpenTelemetry traces and metrics to your own gateway. Off by default. Enabling full capture includes prompts, replies, paths and tool data.",
+      "version": "2.1.1",
+      "source": {
+        "source": "github",
+        "repo": "Actu4l-Human/omp-observability",
+        "ref": "v2.1.1",
+        "sha": "e2d4d7f93c182bf22e10d2a7c3fbe744ab50e120"
+      },
+      "author": {
+        "name": "Actu4l-Human"
+      },
+      "homepage": "https://github.com/Actu4l-Human/omp-observability",
+      "repository": "https://github.com/Actu4l-Human/omp-observability",
+      "license": "AGPL-3.0-or-later",
+      "category": "observability",
+      "keywords": [
+        "opentelemetry",
+        "otlp",
+        "traces",
+        "metrics",
+        "cost",
+        "usage"
+      ],
+      "tags": [
+        "telemetry",
+        "self-hosted",
+        "opt-in"
+      ]
     }
   ]
 }

@@ -208,6 +208,24 @@ test('update check picks the greatest published stable SemVer across pages, peel
   assert.equal(await readFile(file, 'utf8'), written);
 });
 
+test('a new Observability release updates only its version and pin alongside OmniRoute', async t => {
+  const seed = catalog();
+  seed.plugins.push(plugin('observability', 'omp-observability'));
+  const { file } = await localCatalog(t, seed);
+  const api = github({
+    releases: [release('v4.3.0'), release('v4.2.0')],
+    intercept: path => path === repoPath + '/releases' ? Response.json([release('v4.2.0')]) : undefined,
+  });
+  const logs = [];
+  await runUpdateCheck({ file, ...api, write: true, log: line => logs.push(line) });
+  assert.deepEqual(logs, ['observability: 4.2.0 -> 4.3.0']);
+  const next = seed.plugins[1];
+  next.version = '4.3.0';
+  next.source.ref = 'v4.3.0';
+  next.source.sha = candidate;
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), seed);
+});
+
 test('a failing replacement does not write a partial catalog', async t => {
   const seed = catalog();
   seed.plugins.push(plugin('another', 'omp-another'));

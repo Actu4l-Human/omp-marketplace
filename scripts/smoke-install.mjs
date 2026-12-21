@@ -86,7 +86,7 @@ async function omp(args, extra = {}, input, until = '/omniroute status') {
   } else child.child.stdin.end();
   const {stdout,stderr} = await child;
   if (failure) throw failure;
-  assert.doesNotMatch(stderr, /Failed to load extension|duplicate.*omniroute/i);
+  assert.doesNotMatch(stderr, /Failed to load extension|duplicate.*(?:omniroute|otel)/i);
   return stdout;
 }
 const plugin = (...args) => omp(['plugin', ...args]);
@@ -159,6 +159,20 @@ try {
     assert.deepEqual([reads,posts],before,'unsupported host contacted the gateway');
     console.log('Unsupported host: local upgrade guidance and no gateway requests');
   }
+  async function verifyObservability() {
+    const expected = compareVersions(version,'19.8.6') >= 0
+      ? 'Observability disabled. To opt in' : 'Observability requires OMP 19.8.6';
+    const flags = supported ? ['--model',`omniroute/${model}`] : ['--offline','--model','smoke-only/unused'];
+    const before = posts;
+    const lines = await omp([...flags,...isolated,'--mode','rpc'],gateway,
+      {type:'prompt',id:'telemetry',message:'/otel doctor'}, expected);
+    assert.ok(lines.trim().split('\n').some(line => {
+      const frame = JSON.parse(line);
+      return frame.type === 'extension_ui_request' && frame.method === 'notify' && frame.message.includes(expected);
+    }), 'missing local Observability response');
+    assert.equal(posts,before,'local telemetry command triggered a model call');
+    console.log('Observability: ' + expected);
+  }
   const stage = join(home,'catalog');
   if (!published) {
     await mkdir(join(stage,'.omp-plugin'),{recursive:true});
@@ -202,6 +216,7 @@ try {
     await discover();
     await exerciseChat();
   } else await verifyRefusal(config);
+  await verifyObservability();
   for (const entry of catalog.plugins) {
     const pluginId = `${entry.name}@${catalog.name}`;
     await plugin('uninstall',pluginId);
