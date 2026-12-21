@@ -6,7 +6,7 @@ Report suspected vulnerabilities privately using [GitHub private vulnerability r
 
 Maintainers review new listings, changes to plugin identity or metadata and updates outside the [automatic merge policy](docs/publishing.md#automatic-merges). Stable releases from the two listed upstream repositories can reach the catalog without a second human review. Review permissions, dependencies and code in the plugin repository before releasing. Installation tests use disposable profiles and a synthetic loopback gateway.
 
-Release notifications act as a prompt to check GitHub. Only the configured App can send an accepted notification, and the receiver independently validates release tags and commits. The sender requests a token scoped to this marketplace. Protect the parent App key in main-only environments in all three repositories. Anyone with the key can exercise the App's installation permissions.
+Release notifications act as a prompt to check GitHub. Only the configured App can send an accepted notification, and the receiver independently validates release tags and commits. The sender requests a token scoped to this marketplace. Protect every copy of the parent App key in an environment limited to the main branch. Include any upstream release senders when rotating it. Anyone with the key can exercise the App's installation permissions.
 
 Only the release App's OmniRoute and Observability version, tag and commit updates qualify. A read-only job on the default branch checks the exact commit, successful CI jobs and public releases. The separate merge job uses the repository-scoped App token without checking out PR code. Convert the PR to draft or close it to stop an update. Disable **Merge verified plugin releases** to suspend all automatic merges.
 
