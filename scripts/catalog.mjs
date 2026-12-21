@@ -2,6 +2,15 @@ import { open } from 'node:fs/promises';
 
 export const catalogFile = new URL('../.omp-plugin/marketplace.json', import.meta.url);
 const owner = 'Actu4l-Human';
+const automated = new Map([
+  ['omniroute', 'Actu4l-Human/omp-omniroute'],
+  ['observability', 'Actu4l-Human/omp-observability'],
+]);
+
+export function isAutomatedPlugin(plugin) {
+  return automated.get(plugin.name) === plugin.source.repo;
+}
+
 const apiOrigin = 'https://api.github.com';
 const webOrigin = 'https://github.com';
 const marketName = /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,62}[A-Za-z0-9])?$/;
@@ -44,7 +53,7 @@ function plain(value, max, label) {
     && !/[<>\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(value), label + ' must be bounded plain text.');
 }
 
-function stableVersion(value) {
+export function stableVersion(value) {
   return typeof value === 'string' && value.length <= 127 && versionPattern.test(value);
 }
 

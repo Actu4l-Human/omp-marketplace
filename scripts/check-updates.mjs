@@ -1,11 +1,36 @@
-import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { CatalogError, catalogFile, discoverUpdates, errorMessage, parseCatalog, readCatalog } from './catalog.mjs';
+import { setTimeout as delay } from 'node:timers/promises';
+import { CatalogError, catalogFile, compareVersions, discoverUpdates, errorMessage, isAutomatedPlugin, parseCatalog, readCatalog, stableVersion } from './catalog.mjs';
 
-export async function runUpdateCheck({ file = catalogFile, write = false, log = console.log, ...github } = {}) {
+// Dispatch metadata is a hint for retrying the release list. Only GitHub discovery supplies pins.
+function expectedRelease(catalog, event) {
+  if (event === undefined) return;
+  const { repository, tag } = event?.client_payload ?? {};
+  const index = catalog.plugins.findIndex(p => isAutomatedPlugin(p) && p.source.repo === repository);
+  if (event?.action !== 'omp-plugin-released' || index < 0 || typeof tag !== 'string'
+      || !tag.startsWith('v') || !stableVersion(tag.slice(1))) {
+    throw new CatalogError('Expected a stable release notification from a listed publisher.');
+  }
+  return { index, version: tag.slice(1) };
+}
+
+export async function runUpdateCheck({ file = catalogFile, write = false, log = console.log,
+  event, wait = delay, ...github } = {}) {
   const { catalog, text } = await readCatalog(file);
-  const updates = await discoverUpdates(catalog, github);
+  const expected = expectedRelease(catalog, event);
+  let updates;
+  for (const pause of [0, 5000, 15000, 30000]) {
+    if (pause) await wait(pause);
+    updates = await discoverUpdates(catalog, github);
+    if (!expected) break;
+    const visible = updates.find(item => item.index === expected.index)?.version
+      ?? catalog.plugins[expected.index].version;
+    if (compareVersions(visible, expected.version) >= 0) break;
+    updates = undefined;
+  }
+  if (!updates) throw new CatalogError('Announced release is not visible yet. Rerun the release check.');
   if (updates.length === 0) {
     log('No stable release updates.');
     return;
@@ -43,7 +68,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exitCode = 1;
   } else {
     try {
-      await runUpdateCheck({ write: args.length === 1 });
+      const event = process.env.GITHUB_EVENT_NAME === 'repository_dispatch'
+        ? JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH, 'utf8')) : undefined;
+      await runUpdateCheck({ write: args.length === 1, event });
     } catch (error) {
       console.error(errorMessage(error));
       process.exitCode = 1;
