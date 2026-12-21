@@ -1,0 +1,82 @@
+name: Merge verified plugin releases
+on:
+  workflow_run:
+    workflows: [Marketplace]
+    types: [completed]
+    branches: ['automation/plugin-releases-*']
+
+permissions: {}
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'Actu4l-Human/omp-marketplace' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.actor.login == 'actu4l-automation[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      number: ${{ steps.check.outputs.number }}
+      head: ${{ steps.check.outputs.head }}
+    steps:
+      # workflow_run uses the trusted default branch. The PR stays outside the working tree.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify the App PR, checked commit and public releases
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOT_ID: ${{ vars.AUTOMATION_APP_BOT_ID }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: node scripts/verify-update.mjs
+
+  merge:
+    needs: verify
+    if: needs.verify.outputs.number != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: automation
+    steps:
+      - name: Mint a repository-scoped merge token
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.AUTOMATION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: read
+      - name: Squash only the exact verified head under the main ruleset
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          BOT_ID: ${{ vars.AUTOMATION_APP_BOT_ID }}
+          PR: ${{ needs.verify.outputs.number }}
+          HEAD_SHA: ${{ needs.verify.outputs.head }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$APP_SLUG" = actu4l-automation
+          url="repos/$GITHUB_REPOSITORY/pulls/$PR"
+          gh api "$url" | jq -e '
+            .state == "open" and .draft == false and (.user.id | tostring) == env.BOT_ID and
+            .base.repo.full_name == env.GITHUB_REPOSITORY and .base.ref == "main" and .base.sha == env.GITHUB_SHA and
+            .head.repo.full_name == env.GITHUB_REPOSITORY and .head.ref == env.BRANCH and .head.sha == env.HEAD_SHA
+          ' >/dev/null
+          gh api --method PUT "$url/merge" -f sha="$HEAD_SHA" -f merge_method=squash \
+            -f commit_title="chore: update verified plugin releases (#$PR)" -f commit_message='' |
+            jq -e '.merged == true'
