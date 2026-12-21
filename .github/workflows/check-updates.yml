@@ -56,7 +56,7 @@ jobs:
           branch="automation/plugin-releases-$(git hash-object "$file")"
           existing=$(gh pr list --base main --state open --json url,headRefName --jq '[.[] | select(.headRefName | startswith("automation/plugin-releases-"))][0].url // empty')
           if [[ -n "$existing" ]]; then
-            echo "Awaiting review: $existing"
+            echo "A release PR is already open: $existing"
             exit 0
           fi
           previous=$(gh pr list --base main --head "$branch" --state closed --json url --jq '.[0].url // empty')
@@ -72,4 +72,4 @@ jobs:
           gh auth setup-git
           git push origin "HEAD:refs/heads/$branch"
           gh pr create --base main --head "$branch" --title 'chore: update verified plugin releases' \
-            --body 'Review each upstream release and its pinned commit. The App starts Marketplace CI automatically. Require all six checks on this head before merging.'
+            --body 'The marketplace automatically squash-merges verified OmniRoute and Observability pins after all six checks pass on this commit. Convert to draft or close to stop the merge. Other changes need manual review.'

@@ -165,7 +165,7 @@ async function readJsonResponse(response, signal, label) {
   }
 }
 
-function githubClient({ fetchImpl = fetch, token = process.env.GH_TOKEN } = {}) {
+export function githubClient({ fetchImpl = fetch, token = process.env.GH_TOKEN } = {}) {
   const limit = AbortSignal.timeout(120_000);
   const headers = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' };
   if (token) headers.authorization = 'Bearer ' + token;

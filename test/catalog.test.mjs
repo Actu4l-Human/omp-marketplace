@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseCatalog, validateRemoteCatalog } from '../scripts/catalog.mjs';
 import { runUpdateCheck } from '../scripts/check-updates.mjs';
+import { releasePins, verifyUpdate } from '../scripts/verify-update.mjs';
 
 const owner = 'Actu4l-Human';
 const commit = 'a'.repeat(40);
@@ -236,4 +238,153 @@ test('a failing replacement does not write a partial catalog', async t => {
   await assert.rejects(runUpdateCheck({ file, ...api, write: true, log: assert.fail }), /not a tracked regular TypeScript file/);
   assert.equal(await readFile(file, 'utf8'), original);
   assert.deepEqual(await readdir(dir), ['marketplace.json']);
+});
+
+function listings() {
+  const data = catalog();
+  data.plugins.push(plugin('observability', 'omp-observability'));
+  return data;
+}
+
+const pretty = data => JSON.stringify(data, null, 2) + '\n';
+function bump(item, version = '4.3.0') {
+  item.version = version;
+  item.source.ref = 'v' + version;
+  item.source.sha = candidate;
+}
+
+test('auto-merge accepts either or both plugin bumps, preserving all other catalog data', () => {
+  for (const indices of [[0], [1], [0, 1]]) {
+    const next = listings();
+    for (const index of indices) bump(next.plugins[index]);
+    assert.deepEqual(releasePins(pretty(listings()), pretty(next)), next);
+  }
+  const changes = [
+    next => next.plugins.pop(),
+    next => next.plugins.reverse(),
+    next => next.plugins.push(plugin('new', 'omp-new')),
+    next => next.plugins[1].description = 'Changed',
+    next => next.plugins[1].license = 'MIT',
+    next => next.plugins[1].source.sha = candidate,
+    next => next.plugins[0].source.ref = 'v4.4.0',
+    next => next.metadata.description = 'Replaced',
+    next => bump(next.plugins[1], '4.1.0'),
+  ];
+  for (const change of changes) {
+    const next = listings();
+    bump(next.plugins[0]);
+    change(next);
+    assert.throws(() => releasePins(pretty(listings()), pretty(next)));
+  }
+  for (const extra of [plugin('future', 'omp-future'), plugin('observability', 'omp-lookalike')]) {
+    const before = catalog();
+    before.plugins.push(extra);
+    const next = structuredClone(before);
+    bump(next.plugins[1]);
+    assert.throws(() => releasePins(pretty(before), pretty(next)), /Only newer releases/);
+  }
+  assert.throws(() => releasePins(pretty(listings()), pretty(listings())));
+});
+
+async function proposal(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'marketplace-merge-'));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 3 }));
+  const remote = join(dir, 'upstream');
+  const cwd = join(dir, 'main');
+  const path = '.omp-plugin/marketplace.json';
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid',
+    '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', ...args], { cwd: remote, encoding: 'utf8' }).trim();
+  await mkdir(join(remote, '.omp-plugin'), {recursive: true});
+  git('init', '-q', '-b', 'main');
+  const data = listings();
+  async function save() {
+    await writeFile(join(remote, path), pretty(data));
+    git('add', '--', path);
+    git('commit', '-qm', 'Catalog fixture');
+    return git('rev-parse', 'HEAD');
+  }
+  const base = await save();
+  git('clone', '-q', '--no-local', '--depth=1', remote, cwd);
+  bump(data.plugins[1]);
+  const head = await save();
+  const branch = 'automation/plugin-releases-' + git('rev-parse', 'HEAD:' + path);
+  const repo = {full_name: owner + '/omp-marketplace'};
+  const bot = {login: 'actu4l-automation[bot]', id: 41, type: 'Bot'};
+  const run = {
+    id: 17, run_attempt: 2, event: 'pull_request', path: '.github/workflows/ci.yml', status: 'completed',
+    conclusion: 'success', actor: bot, head_repository: repo, head_branch: branch, head_sha: head,
+  };
+  const pr = {number: 12, state: 'open', draft: false, user: bot,
+    head: {repo, ref: branch, sha: head}, base: {repo, ref: 'main', sha: base}};
+  const jobs = ['validate', 'scan', 'Install on ubuntu-latest (OMP latest)', 'Install on windows-latest (OMP latest)',
+    'Install on ubuntu-latest (OMP v19.5.1)', 'Install on windows-latest (OMP v19.5.1)', 'pages'].map(name =>
+    ({name, status: 'completed', run_id: run.id, head_sha: head, conclusion: name === 'pages' ? 'skipped' : 'success'}));
+  const state = {run, pr, jobs: {jobs, total_count: jobs.length}};
+  async function check(change = () => {}, manifestChange) {
+    const copy = structuredClone(state);
+    change(copy);
+    const api = github({ releases: [release('v4.2.0'), release('v4.3.0')], change: manifestChange,
+      intercept(path, search) {
+        const prefix = '/repos/Actu4l-Human/omp-marketplace';
+        if (path === prefix + '/actions/runs/17') return Response.json(copy.run);
+        if (path === prefix + '/actions/runs/17/jobs') return Response.json(copy.jobs);
+        if (path === prefix + '/pulls') {
+          assert.equal(new URLSearchParams(search).get('head'), owner + ':' + copy.run.head_branch);
+          return Response.json(copy.pr ? [copy.pr] : []);
+        }
+      },
+    });
+    return verifyUpdate({runId: 17, attempt: 2, base, botId: 41, cwd, ...api});
+  }
+  return {check, state, cwd, path, git, remote, base};
+}
+
+test('verify the actual commit and published release, leaving the main checkout untouched', async t => {
+  const {check, state, cwd, path} = await proposal(t);
+  assert.deepEqual(await check(), {number: 12, head: state.pr.head.sha});
+  assert.equal((await readFile(join(cwd, path), 'utf8')).replaceAll('\r\n', '\n'), pretty(listings()));
+  await assert.rejects(check(undefined, pkg => pkg.license = 'MIT'), /license/);
+});
+
+test('ignore closed and draft PRs, reject untrusted runs, stale heads and incomplete checks', async t => {
+  const {check} = await proposal(t);
+  assert.equal(await check(f => f.pr = null), undefined);
+  assert.equal(await check(f => f.pr.draft = true), undefined);
+  for (const change of [
+    f => f.run.actor = {...f.run.actor, id: 12},
+    f => f.run.run_attempt++,
+    f => f.run.path = '.github/workflows/other.yml',
+    f => f.run.event = 'push',
+    f => f.run.conclusion = 'cancelled',
+    f => f.run.head_branch = 'automation/other',
+    f => f.pr.user = {...f.pr.user, login: 'other[bot]'},
+    f => f.pr.head.repo = {full_name: 'fork/omp-marketplace'},
+    f => f.pr.head.sha = commit,
+    f => f.pr.base.sha = commit,
+    f => f.pr.base.ref = 'staging',
+    f => f.jobs.jobs[0].conclusion = 'skipped',
+    f => f.jobs.jobs[1].conclusion = 'failure',
+    f => f.jobs.jobs[2].status = 'in_progress',
+    f => f.jobs.jobs[3].head_sha = candidate,
+    f => f.jobs.jobs[4].name = 'validate',
+    f => f.jobs.jobs[5].run_id++,
+    f => { f.jobs.jobs.shift(); f.jobs.total_count--; },
+    f => f.jobs.total_count++,
+    f => f.jobs.jobs[6].conclusion = 'success',
+  ]) await assert.rejects(check(change), /successful Marketplace|same-repository|must have succeeded/);
+});
+
+test('reject additional files, extra commits and a branch name that does not match the catalog blob', async t => {
+  const {check, remote, git} = await proposal(t);
+  await assert.rejects(check(f => f.pr.head.ref = f.run.head_branch = 'automation/plugin-releases-' + commit), /catalog-only/);
+  await writeFile(join(remote, 'other.txt'), 'extra file');
+  git('add', '--', 'other.txt');
+  for (const flags of [['--amend'], ['--allow-empty']]) {
+    git('commit', '-qm', 'Additional changes', ...flags);
+    const head = git('rev-parse', 'HEAD');
+    await assert.rejects(check(f => {
+      f.pr.head.sha = f.run.head_sha = head;
+      for (const job of f.jobs.jobs) job.head_sha = head;
+    }), /catalog-only/);
+  }
 });
