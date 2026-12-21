@@ -48,7 +48,7 @@ To install the catalog's current version, run `omp plugin upgrade observability@
 
 ## Trust and maintenance
 
-The marketplace checks for stable releases daily at 06:17 UTC. Verified updates for OmniRoute and Observability merge automatically once all six PR checks succeed. GitHub Pages then publishes the new catalog. Your local plugins change only when you upgrade them. See [release and merge controls](docs/publishing.md#automatic-merges).
+OmniRoute and Observability notify the marketplace when they publish a stable GitHub release. A daily check at 06:17 UTC catches missed notifications. Verified updates for OmniRoute and Observability merge automatically once all six PR checks succeed. GitHub Pages then publishes the new catalog. Your local plugins change only when you upgrade them. See [release and merge controls](docs/publishing.md#automatic-merges).
 
 The [native catalog](.omp-plugin/marketplace.json) is the source of truth for OMP and the storefront. Each entry identifies a published GitHub release, its tag and full commit SHA. Plugins run with your local privileges. Verify the publisher and review the [security policy](SECURITY.md) before installing.
 

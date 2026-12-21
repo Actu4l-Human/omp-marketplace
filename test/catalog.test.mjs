@@ -388,3 +388,56 @@ test('reject additional files, extra commits and a branch name that does not mat
     }), /catalog-only/);
   }
 });
+
+const notify = (repo = 'omp-observability', tag = 'v4.3.0') => ({
+  action: 'omp-plugin-released', client_payload: {repository: owner + '/' + repo, tag},
+});
+
+test('either publisher can trigger a full verified scan without supplying a pin', async t => {
+  for (const repo of ['omp-omniroute', 'omp-observability']) {
+    const {file} = await localCatalog(t, listings());
+    const event = notify(repo);
+    event.client_payload.sha = '0'.repeat(40);
+    const api = github({releases: [release('v4.2.0'), release('v4.3.0')]});
+    await runUpdateCheck({file, ...api, event, write: true, log() {}, wait: assert.fail});
+    const result = JSON.parse(await readFile(file, 'utf8'));
+    for (const plugin of result.plugins) {
+      assert.equal(plugin.version, '4.3.0');
+      assert.equal(plugin.source.sha, candidate);
+    }
+    const logs = [];
+    await runUpdateCheck({file, ...api, event, write: true, log: line => logs.push(line), wait: assert.fail});
+    assert.deepEqual(logs, ['No stable release updates.']);
+  }
+});
+
+test('wait for a newly published release to appear on GitHub before proposing the catalog', async t => {
+  const {file, original} = await localCatalog(t, listings());
+  let attempts = 0;
+  const api = github({releases: [release('v4.2.0'), release('v4.3.0')], intercept(path) {
+    if (path.endsWith('/omp-observability/releases') && !attempts++) return Response.json([release('v4.2.0')]);
+  }});
+  const pauses = [];
+  await runUpdateCheck({file, ...api, event: notify(), write: true, log() {}, wait: async ms => {
+    pauses.push(ms);
+    assert.equal(await readFile(file, 'utf8'), original);
+  }});
+  assert.deepEqual(pauses, [5000]);
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).plugins[1].source.sha, candidate);
+});
+
+test('ignore a delayed older signal and fail closed on invalid, missing or unpublished releases', async t => {
+  const {file, original} = await localCatalog(t, listings());
+  const api = github({releases: [release('v4.2.0'), release('v4.3.0', {prerelease:true})]});
+  for (const event of [null, {}, {action:'other',client_payload:notify().client_payload},
+    notify('omp-unknown'), notify('omp-observability','v4.3.0-rc.1'), notify('omp-omniroute','main'),
+    notify('omp-omniroute','v4.3.0/other'), notify('omp-observability',false)]) {
+    await assert.rejects(runUpdateCheck({file, ...api, event, write:true, wait:assert.fail}), /stable release notification/);
+  }
+  assert.equal(api.requests.length, 0);
+  await runUpdateCheck({file, ...api, event:notify('omp-omniroute','v4.1.0'), write:true, wait:assert.fail,log() {}});
+  const pauses = [];
+  await assert.rejects(runUpdateCheck({file, ...api, event:notify(), write:true, wait:ms=>pauses.push(ms)}), /not visible/);
+  assert.deepEqual(pauses,[5000,15000,30000]);
+  assert.equal(await readFile(file,'utf8'),original);
+});

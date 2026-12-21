@@ -1,14 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { appendFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { CatalogError, compareVersions, errorMessage, githubClient, parseCatalog, validateRemoteCatalog } from './catalog.mjs';
+import { CatalogError, compareVersions, errorMessage, githubClient, isAutomatedPlugin, parseCatalog, validateRemoteCatalog } from './catalog.mjs';
 
 const repo = 'Actu4l-Human/omp-marketplace';
 const file = '.omp-plugin/marketplace.json';
-const allowed = new Map([
-  ['omniroute', 'Actu4l-Human/omp-omniroute'],
-  ['observability', 'Actu4l-Human/omp-observability'],
-]);
 const checks = [
   'validate', 'scan',
   'Install on ubuntu-latest (OMP v19.5.1)', 'Install on ubuntu-latest (OMP latest)',
@@ -27,7 +23,7 @@ export function releasePins(before, after) {
   for (const [index, item] of expected.plugins.entries()) {
     const candidate = next.plugins[index];
     if (!candidate || candidate.version === item.version) continue;
-    requireThat(allowed.get(item.name) === item.source.repo && compareVersions(candidate.version, item.version) > 0,
+    requireThat(isAutomatedPlugin(item) && compareVersions(candidate.version, item.version) > 0,
       'Only newer releases of OmniRoute and Observability can auto-merge.');
     item.version = candidate.version;
     item.source.ref = candidate.source.ref;
