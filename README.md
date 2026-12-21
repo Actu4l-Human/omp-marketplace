@@ -4,6 +4,17 @@ Install independently released [Oh My Pi](https://github.com/can1357/oh-my-pi) p
 
 [Browse plugins](https://actu4l-human.github.io/omp-marketplace/) · [Catalog](.omp-plugin/marketplace.json) · [Installation and migration](docs/installation.md) · [Compatibility](docs/compatibility.md)
 
+## Install Observability
+
+**Observability requires OMP 19.8.6 or newer.** It starts disabled. Add this marketplace once per profile, then install the plugin.
+
+```sh
+omp plugin marketplace add Actu4l-Human/omp-marketplace
+omp plugin install observability@actu4l-human
+```
+
+Restart OMP and run `/otel doctor`. Read the [configuration and privacy guide](https://github.com/Actu4l-Human/omp-observability#decide-whether-to-enable-capture) before opting in. Full capture can send prompts, replies, paths, secrets and tool data to your gateway. Remove any duplicate telemetry extension first.
+
 ## Install OmniRoute
 
 **OmniRoute 6 requires OMP 19.8.4 or newer.** Check `omp --version` before installing or upgrading. On an older host, [keep your compatible v5 installation](docs/installation.md#upgrading-from-omniroute-5).
@@ -17,9 +28,12 @@ omp plugin install omniroute@actu4l-human
 
 Quit and relaunch OMP. Run `/login omniroute` and enter your own gateway URL and key in the prompts. Check `/omniroute status` and use `/model` to select a model. Never paste credentials into a command, issue or pull request.
 
+## Catalog
+
 | Plugin | Use it for | License |
 | --- | --- | --- |
 | [OmniRoute](https://github.com/Actu4l-Human/omp-omniroute) | Model discovery, streaming chat, tools, media, role previews, request diagnostics and usage on your self-hosted gateway | AGPL-3.0-or-later |
+| [Observability](https://github.com/Actu4l-Human/omp-observability) | Opt-in OTLP traces and metrics, request diagnostics and local cost estimates | AGPL-3.0-or-later |
 
 ## Browse and update
 
@@ -30,7 +44,7 @@ omp plugin marketplace update actu4l-human
 omp plugin upgrade --dry-run
 ```
 
-To install the catalog's current version, run `omp plugin upgrade omniroute@actu4l-human` and restart OMP. Refreshing the catalog alone does not upgrade plugins.
+To install the catalog's current version, run `omp plugin upgrade observability@actu4l-human` or `omp plugin upgrade omniroute@actu4l-human` and restart OMP. Refreshing the catalog alone does not upgrade plugins.
 
 ## Trust and maintenance
 

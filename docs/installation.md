@@ -2,6 +2,12 @@
 
 Use a current stable OMP and Git. The [compatibility page](compatibility.md) explains which hosts are tested. Review plugin source before installation: TypeScript extensions run in OMP itself. Do not install the same provider using two different methods.
 
+## Observability
+
+Use OMP 19.8.6 or newer. Close any manual telemetry client, back up its state and remove it using its own instructions before installing another owner of `/otel`. Add the marketplace once, then run `omp plugin install observability@actu4l-human`. Restart and check `/otel doctor`. The first launch should report that capture is disabled. Review [permissions and configuration](https://github.com/Actu4l-Human/omp-observability#configure-one-profile) before opting into full content export.
+
+After refreshing the marketplace use `omp plugin upgrade observability@actu4l-human` and restart. To remove, stop capture and close active sessions before running `omp plugin uninstall observability@actu4l-human`. Retire the local credentials and usage files separately.
+
 ## Upgrading from OmniRoute 5
 
 Run `omp --version` first. **Upgrade to stable OMP 19.8.4 or newer before installing OmniRoute 6.** The marketplace lists one release, not one per host. If you need an older host, keep your compatible v5 install and do not enable automatic upgrades. If v6 is already installed, remove only that copy in the original scope and follow the [v5.0.0 rollback instructions](https://github.com/Actu4l-Human/omp-omniroute/blob/v6.1.0/docs/configuration.md#upgrade-and-rollback). A named upgrade cannot select v5 while the catalog lists v6.
