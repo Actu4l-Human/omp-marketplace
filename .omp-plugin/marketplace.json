@@ -38,12 +38,12 @@
     {
       "name": "observability",
       "description": "Requires OMP 19.8.6 or newer. Export OpenTelemetry traces and metrics to your own gateway. Off by default. Enabling full capture includes prompts, replies, paths and tool data.",
-      "version": "3.0.1",
+      "version": "3.0.2",
       "source": {
         "source": "github",
         "repo": "Actu4l-Human/omp-observability",
-        "ref": "v3.0.1",
-        "sha": "8db9d01a3afe20187a3cf0be74d4354a3079725e"
+        "ref": "v3.0.2",
+        "sha": "4d6182887658cd763a1c44435104a3b1a409df51"
       },
       "author": {
         "name": "Actu4l-Human"
