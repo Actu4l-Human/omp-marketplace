@@ -57,7 +57,7 @@ There is no separate linter or TypeScript compile step in this repository.
 
 ## Conventions & Safety Notes
 
-- **Protected `main` branch**: The `main` ruleset blocks direct pushes and requires an up-to-date pull request with all six CI checks (`validate`, `scan`, and the four Ubuntu/Windows `Install on ...` matrix jobs). Keep job names in `.github/workflows/ci.yml` synchronized with `scripts/verify-update.mjs` and repository rulesets.
+- **Protected `main` branch**: The `main` ruleset blocks direct pushes and requires an up-to-date pull request with all four CI checks (`validate`, `scan`, and the two Ubuntu/Windows `Install on ... (OMP latest)` matrix jobs). Keep job names in `.github/workflows/ci.yml` synchronized with `scripts/verify-update.mjs` and repository rulesets.
 - **Immutable release pins**: Every plugin entry in `.omp-plugin/marketplace.json` must pin a published, non-draft, non-prerelease `vX.Y.Z` tag and its exact 40-character lowercase commit SHA under an allowlisted `Actu4l-Human/*` public repository. Never pin branch names such as `main`.
 - **Storefront isolation**: `scripts/build.mjs` intentionally copies only specific allowlisted files to `dist/`. Never copy the repository root, development scripts, or installed plugin code into `dist/`.
 - **Secrets & security**: Never place `GH_TOKEN`, `AUTOMATION_APP_PRIVATE_KEY`, or OMP gateway credentials into tracked files, tests, or command arguments. CI enforces Gitleaks scanning on worktrees and commits.

@@ -28,7 +28,7 @@ Check the publisher's notification run and the marketplace's [release checks](ht
 
 - The configured `actu4l-automation[bot]` opened the PR from this repository into `main` and started its CI run. The PR is open and ready. The head is one commit directly on the current `main`. The branch name `automation/plugin-releases-<blob>` matches the catalog's Git blob ID.
 - Only `.omp-plugin/marketplace.json` changes. Only `version`, `source.ref` and `source.sha` may change on the existing `omniroute` and `observability` entries from `Actu4l-Human/omp-omniroute` and `Actu4l-Human/omp-observability`. Versions must increase. The verifier rechecks public releases, tag targets, package manifests, licenses and entry points.
-- `validate`, `scan` and all four Windows and Ubuntu installation jobs for OMP v19.5.1 and latest explicitly succeeded on the same head. A skipped installation fails this requirement. The Pages job runs after merge.
+- `validate`, `scan` and both Windows and Ubuntu installation jobs for OMP latest explicitly succeeded on the same head. A skipped installation fails this requirement. The Pages job runs after merge.
 - The App checks the live PR again and requests a squash merge pinned to the verified head SHA. The normal `main` ruleset still applies. No approval or bypass is granted.
 
 ### Pause or recover
@@ -55,7 +55,7 @@ npm run smoke
 
 ## Repository settings
 
-The `main` ruleset requires an up-to-date PR with `validate`, `scan` and all four Ubuntu/Windows installation checks from GitHub Actions. Direct pushes, force pushes and deletion are blocked for everyone, including administrators. No second reviewer is required. Keep the ruleset and `scripts/verify-update.mjs` in sync with the job names in `ci.yml`.
+The `main` ruleset requires an up-to-date PR with `validate`, `scan` and both Ubuntu/Windows `OMP latest` installation checks from GitHub Actions. Direct pushes, force pushes and deletion are blocked for everyone, including administrators. No second reviewer is required. Keep the ruleset and `scripts/verify-update.mjs` in sync with the job names in `ci.yml`.
 
 PRs and manual runs test the catalog, validate GitHub releases and build the storefront. Installation tests start after validation; the secret scan runs independently. A manual run on `main` deploys only after all three jobs succeed. A failed or cancelled build never deploys.
 
