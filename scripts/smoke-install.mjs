@@ -113,8 +113,16 @@ try {
   const host = (await omp(['--version'])).trim();
   const version = /^omp\/(\d+\.\d+\.\d+)$/.exec(host)?.[1];
   assert.ok(version, 'Expected a stable OMP release');
-  const minimum = '19.8.4';
-  const supported = compareVersions(version, minimum) >= 0;
+  let minimum = '19.8.10';
+  let supported = compareVersions(version, minimum) >= 0;
+  const syncMinimum = async installPath => {
+    const pkg = await readJson(join(installPath, 'package.json'));
+    const declared = /^>=(\d+\.\d+\.\d+)$/.exec(pkg.omp?.compatibility?.host ?? '')?.[1];
+    if (declared) {
+      minimum = declared;
+      supported = compareVersions(version, minimum) >= 0;
+    }
+  };
   console.log(`${host}: ${published ? 'published' : 'checkout'} marketplace`);
   const gateway = {OMNIROUTE_BASE_URL:`http://127.0.0.1:${server.address().port}/v1`, OMNIROUTE_API_KEY:key,
     HTTP_PROXY:'http://127.0.0.1:1', HTTPS_PROXY:'http://127.0.0.1:1', NO_PROXY:'127.0.0.1'};
@@ -196,7 +204,7 @@ try {
     await cp(join(root,catalogFile),join(stage,catalogFile));
     await migrate('marketplace','update',catalog.name);
     await migrate('upgrade',id);
-    await verifyInstall(omni,migration);
+    await syncMinimum(await verifyInstall(omni,migration));
     if (!supported) await verifyRefusal(migration,flags);
     await migrate('uninstall',id);
     await migrate('marketplace','remove',catalog.name);
@@ -210,7 +218,8 @@ try {
     const pluginId = `${entry.name}@${catalog.name}`;
     await plugin('install','--dry-run',pluginId);
     await plugin('install',pluginId);
-    await verifyInstall(entry);
+    const installedPath = await verifyInstall(entry);
+    if (entry.name === 'omniroute') await syncMinimum(installedPath);
   }
   if (supported) {
     await discover();

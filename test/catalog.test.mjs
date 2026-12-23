@@ -316,8 +316,7 @@ async function proposal(t) {
   };
   const pr = {number: 12, state: 'open', draft: false, user: bot,
     head: {repo, ref: branch, sha: head}, base: {repo, ref: 'main', sha: base}};
-  const jobs = ['validate', 'scan', 'Install on ubuntu-latest (OMP latest)', 'Install on windows-latest (OMP latest)',
-    'Install on ubuntu-latest (OMP v19.5.1)', 'Install on windows-latest (OMP v19.5.1)', 'pages'].map(name =>
+  const jobs = ['validate', 'scan', 'Install on ubuntu-latest (OMP latest)', 'Install on windows-latest (OMP latest)', 'pages'].map(name =>
     ({name, status: 'completed', run_id: run.id, head_sha: head, conclusion: name === 'pages' ? 'skipped' : 'success'}));
   const state = {run, pr, jobs: {jobs, total_count: jobs.length}};
   async function check(change = () => {}, manifestChange) {
@@ -366,11 +365,11 @@ test('ignore closed and draft PRs, reject untrusted runs, stale heads and incomp
     f => f.jobs.jobs[1].conclusion = 'failure',
     f => f.jobs.jobs[2].status = 'in_progress',
     f => f.jobs.jobs[3].head_sha = candidate,
-    f => f.jobs.jobs[4].name = 'validate',
-    f => f.jobs.jobs[5].run_id++,
+    f => f.jobs.jobs[3].name = 'validate',
+    f => f.jobs.jobs[3].run_id++,
     f => { f.jobs.jobs.shift(); f.jobs.total_count--; },
     f => f.jobs.total_count++,
-    f => f.jobs.jobs[6].conclusion = 'success',
+    f => f.jobs.jobs[4].conclusion = 'success',
   ]) await assert.rejects(check(change), /successful Marketplace|same-repository|must have succeeded/);
 });
 
