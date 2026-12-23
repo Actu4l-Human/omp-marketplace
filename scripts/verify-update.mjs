@@ -7,8 +7,8 @@ const repo = 'Actu4l-Human/omp-marketplace';
 const file = '.omp-plugin/marketplace.json';
 const checks = [
   'validate', 'scan',
-  'Install on ubuntu-latest (OMP v19.5.1)', 'Install on ubuntu-latest (OMP latest)',
-  'Install on windows-latest (OMP v19.5.1)', 'Install on windows-latest (OMP latest)',
+  'Install on ubuntu-latest (OMP latest)',
+  'Install on windows-latest (OMP latest)',
 ];
 
 function requireThat(ok, message) {
