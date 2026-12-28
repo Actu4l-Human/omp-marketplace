@@ -198,6 +198,8 @@ test('remote validation rejects a pinned release that does not declare its minim
     manifest => { delete manifest.omp.compatibility; }, manifest => { manifest.omp.compatibility = {}; },
     host('^19.8.4'), host('>=19.8'), host('>=19.8.10 <20'), host(19),
     host('>= 19.8.10'), host('>=19.8.10 '), host('>=19.8.10-beta.1'),
+    host(' >=19.8.10'), host('>=v19.8.10'), host('>=19.8.10+build.1'), host('>=19.8.10.0'), host('>=019.8.10'),
+    host('19.8.10'), host('>19.8.10'), host('>==19.8.10'), host('<20 >=19.8.10'),
   ];
   for (const change of undeclared) {
     for (const description of ['Requires OMP 19.8.10 or newer', 'Uses the OMP 2.0 plugin API']) {
