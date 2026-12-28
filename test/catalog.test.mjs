@@ -157,32 +157,44 @@ function described(description) {
   return entry;
 }
 
-test('remote validation rejects a description that names an OMP version other than the pinned minimum', async () => {
+test('remote validation requires the description to state the pinned minimum as "Requires OMP X.Y.Z or newer"', async () => {
   const host = value => manifest => { manifest.omp.compatibility = { host: value }; };
-  const stale = described('Requires OMP 19.8.4 or newer. An extension for Oh My Pi');
-  await validateRemoteCatalog(stale, github({ change: host('>=19.8.4') }));
-  await assert.rejects(validateRemoteCatalog(stale, github({ change: host('>=19.8.10') })),
-    /omniroute: Description names OMP 19\.8\.4, but the pinned release requires OMP 19\.8\.10 or newer/);
-  const mismatched = [
-    ['Needs OMP v19.8.4+', '19.8.4'],
-    ['Requires OMP 19.9 or newer', '19.9'],
-    ['requires omp 19.8.4', '19.8.4'],
-    ['Requires OMP19.8.4', '19.8.4'],
-    ['Requires OMP-19.8.4', '19.8.4'],
-    ['Requires OMP\u00a019.8.4', '19.8.4'],
-    ['Requires Oh My Pi 19.8.4 or newer', '19.8.4'],
-    ['Requires OMP 19.8.10.1', '19.8.10.1'],
-    ['Requires OMP 19.8.10 or newer. Tested on OMP 19.8.15.', '19.8.15'],
+  const validate = (description, value) => validateRemoteCatalog(described(description), github({ change: host(value) }));
+  const accepted = [
+    ['Requires OMP 19.8.10 or newer. An extension for Oh My Pi', '>=19.8.10'],
+    ['An extension for Oh My Pi. Requires OMP 19.8.10 or newer', '>=19.8.10'],
+    ['Requires OMP 19.8.10 or newer. Uses the OMP 2.0 plugin API. Tested on OMP 19.8.15. Stomp 1.2 support', '>=19.8.10'],
+    ['Requires OMP 19.8 or newer', '>=19.8.0'],
+    ['Requires OMP 19 or newer', '>=19.0.0'],
   ];
-  for (const [description, named] of mismatched) {
-    await assert.rejects(validateRemoteCatalog(described(description), github({ change: host('>=19.8.10') })),
-      new RegExp('names OMP ' + named.replaceAll('.', '\\.') + ','), description);
+  for (const [description, value] of accepted) await validate(description, value);
+  const stale = [
+    ['Requires OMP 19.8.4 or newer. An extension for Oh My Pi', '19.8.4'],
+    ['Requires OMP 19.8 or newer', '19.8'],
+    ['Requires OMP 19.8.100 or newer', '19.8.100'],
+    ['Requires OMP 19.8.10.0 or newer', '19.8.10.0'],
+    ['Requires OMP 019.8.10 or newer', '019.8.10'],
+    ['Requires OMP 19.8.10 or newer. Requires OMP 19.8.4 or newer for images', '19.8.4'],
+  ];
+  for (const [description, named] of stale) {
+    await assert.rejects(validate(description, '>=19.8.10'),
+      new RegExp('omniroute: Description names OMP ' + named.replaceAll('.', '\\.') + ', but the pinned release requires OMP 19\\.8\\.10 or newer'), description);
   }
-  await validateRemoteCatalog(described('Built for OMP 19. Requires OMP 19.8.10.'), github({ change: host('>=19.8.10') }));
-  for (const change of [undefined, host('^19.8.4'), host('>=19.8'), host(19)]) {
-    await assert.rejects(validateRemoteCatalog(stale, github({ change })), /does not declare omp\.compatibility\.host/);
+  const reworded = [
+    'An extension for Oh My Pi', 'Requires OMP 19.8.10', 'requires omp 19.8.10 or newer', 'Needs OMP v19.8.10+',
+    'Requires OMP version 19.8.10 or newer', 'Requires OMP: 19.8.10 or newer', 'Requires OMP19.8.10 or newer',
+    'Requires Oh My Pi 19.8.10 or newer', 'OMP (19.8.10+)', 'Minimum host: 19.8.10 (OMP)',
+  ];
+  for (const description of reworded) {
+    await assert.rejects(validate(description, '>=19.8.10'),
+      /omniroute: Description must include "Requires OMP 19\.8\.10 or newer"/, description);
   }
-  await validateRemoteCatalog(catalog(), github({ change: host('>=19.8.10') }));
+  for (const value of [undefined, '^19.8.4', '>=19.8', 19]) {
+    const change = value === undefined ? undefined : host(value);
+    await assert.rejects(validateRemoteCatalog(described('Requires OMP 19.8.4 or newer'), github({ change })),
+      /does not declare omp\.compatibility\.host/);
+    await validateRemoteCatalog(described('Uses the OMP 2.0 plugin API'), github({ change }));
+  }
 });
 
 test('a release that raises the minimum is still proposed, and its catalog fails validation until the description changes', async t => {
