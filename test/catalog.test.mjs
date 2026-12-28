@@ -33,7 +33,7 @@ function plugin(name, repo) {
   const identity = 'https://github.com/' + slug;
   return {
     name, version: '4.2.0', source: { source: 'github', repo: slug, ref: 'v4.2.0', sha: commit },
-    description: 'An extension for Oh My Pi', author: { name: owner },
+    description: 'Requires OMP 19.8.10 or newer. An extension for Oh My Pi', author: { name: owner },
     homepage: identity, repository: identity, license: 'AGPL-3.0-or-later',
     category: 'providers', keywords: ['routing'], tags: ['gateway'],
   };
@@ -82,7 +82,7 @@ function github({ releases = [release('v4.2.0')], candidateVersion = '4.3.0', ch
       const manifest = {
         name: runtimeName ?? '@actu4l-human/' + repo,
         version: path.endsWith(blob) ? '4.2.0' : candidateVersion, license: 'AGPL-3.0-or-later',
-        omp: { extensions: ['./src/index.ts'] },
+        omp: { extensions: ['./src/index.ts'], compatibility: { host: '>=19.8.10' } },
       };
       change?.(manifest, repo);
       const contents = Buffer.from(JSON.stringify(manifest));
@@ -190,11 +190,20 @@ test('remote validation requires the description to state the pinned minimum as 
     await assert.rejects(validate(description, '>=19.8.10'),
       /omniroute: Description must include "Requires OMP 19\.8\.10 or newer"/, description);
   }
-  for (const value of [undefined, '^19.8.4', '>=19.8', 19]) {
-    const change = value === undefined ? undefined : host(value);
-    await assert.rejects(validateRemoteCatalog(described('Requires OMP 19.8.4 or newer'), github({ change })),
-      /does not declare omp\.compatibility\.host/);
-    await validateRemoteCatalog(described('Uses the OMP 2.0 plugin API'), github({ change }));
+});
+
+test('remote validation rejects a pinned release that does not declare its minimum as >=X.Y.Z', async () => {
+  const host = value => manifest => { manifest.omp.compatibility = { host: value }; };
+  const undeclared = [
+    manifest => { delete manifest.omp.compatibility; }, manifest => { manifest.omp.compatibility = {}; },
+    host('^19.8.4'), host('>=19.8'), host('>=19.8.10 <20'), host(19),
+    host('>= 19.8.10'), host('>=19.8.10 '), host('>=19.8.10-beta.1'),
+  ];
+  for (const change of undeclared) {
+    for (const description of ['Requires OMP 19.8.10 or newer', 'Uses the OMP 2.0 plugin API']) {
+      await assert.rejects(validateRemoteCatalog(described(description), github({ change })),
+        /omniroute: Pinned package\.json must declare omp\.compatibility\.host as >=X\.Y\.Z/, description);
+    }
   }
 });
 

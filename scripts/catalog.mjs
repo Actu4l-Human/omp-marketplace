@@ -289,10 +289,7 @@ function verifyStatedMinimum(description, manifest) {
   const stated = [...description.matchAll(/Requires OMP (\d+(?:\.\d+)*) or newer/g)].map(match => match[1]);
   const host = manifest.omp?.compatibility?.host;
   const minimum = typeof host === 'string' && host.startsWith('>=') && stableVersion(host.slice(2)) ? host.slice(2) : undefined;
-  if (!minimum) {
-    requireThat(stated.length === 0, 'Description states a minimum OMP version, but the pinned package.json does not declare omp.compatibility.host as >=X.Y.Z.');
-    return;
-  }
+  requireThat(minimum, 'Pinned package.json must declare omp.compatibility.host as >=X.Y.Z.');
   requireThat(stated.length > 0, 'Description must include "Requires OMP ' + minimum + ' or newer", the minimum that the pinned release declares.');
   for (const version of stated) {
     const parts = version.split('.');
