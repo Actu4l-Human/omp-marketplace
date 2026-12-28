@@ -10,12 +10,12 @@
     {
       "name": "omniroute",
       "description": "Requires OMP 19.8.10 or newer. Connect to a self-hosted OmniRoute gateway for model discovery, streaming chat, tools, media and usage reports.",
-      "version": "7.7.3",
+      "version": "7.7.4",
       "source": {
         "source": "github",
         "repo": "Actu4l-Human/omp-omniroute",
-        "ref": "v7.7.3",
-        "sha": "ac9220e9ad628b0dcb5e5715b6d0f9f6727ec64e"
+        "ref": "v7.7.4",
+        "sha": "02dbfebb88f6012dc4e046c4cb62699ac9c1b861"
       },
       "author": {
         "name": "Actu4l-Human"
