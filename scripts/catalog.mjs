@@ -283,6 +283,18 @@ async function packageManifest(get, entry) {
   return manifest;
 }
 
+// The updater rewrites pins only, so an OMP version named in a description goes stale when a release changes its minimum.
+function verifyStatedMinimum(description, manifest) {
+  const stated = [...description.matchAll(/\b(?:OMP|Oh My Pi)[\s-]*v?(\d+(?:\.\d+)+)/gi)].map(match => match[1]);
+  if (stated.length === 0) return;
+  const host = manifest.omp?.compatibility?.host;
+  const minimum = typeof host === 'string' && host.startsWith('>=') && stableVersion(host.slice(2)) ? host.slice(2) : undefined;
+  requireThat(minimum, 'Description names an OMP version, but the pinned package.json does not declare omp.compatibility.host as >=X.Y.Z.');
+  for (const version of stated) {
+    requireThat(version === minimum, 'Description names OMP ' + version + ', but the pinned release requires OMP ' + minimum + ' or newer.');
+  }
+}
+
 async function verifyPackage(get, commit, version, license) {
   const { data: pinned } = await get('/git/commits/' + commit, 'pinned commit');
   requireThat(pinned?.sha === commit && sha(pinned.tree?.sha), 'GitHub returned an invalid pinned commit.');
@@ -317,7 +329,7 @@ async function verifyPackage(get, commit, version, license) {
     }
     requireThat(regularFile(directory.get(parts.at(-1))), 'omp.extensions entry is not a tracked regular TypeScript file.');
   }
-  return manifest.name;
+  return manifest;
 }
 
 async function inspectRemote(catalog, options, discover) {
@@ -337,8 +349,10 @@ async function inspectRemote(catalog, options, discover) {
       const wanted = 'v' + version;
       const commit = await releaseCommit(get, wanted);
       if (wanted === ref) requireThat(commit === pin, 'Release tag does not match the pinned commit.');
-      const name = await verifyPackage(get, commit, version, plugin.license);
-      unique(names, name, 'Duplicate runtime package name.');
+      const manifest = await verifyPackage(get, commit, version, plugin.license);
+      unique(names, manifest.name, 'Duplicate runtime package name.');
+      // A newer release may change the minimum. Its proposal fails this check until the description changes.
+      if (wanted === ref) verifyStatedMinimum(plugin.description, manifest);
       if (wanted !== ref) updates.push({ index, name: plugin.name, previous: plugin.version, version, ref: wanted, sha: commit });
     } catch (error) {
       throw new CatalogError(plugin.name + ': ' + errorMessage(error));
