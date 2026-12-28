@@ -175,6 +175,7 @@ test('remote validation requires the description to state the pinned minimum as 
     ['Requires OMP 19.8.10.0 or newer', '19.8.10.0'],
     ['Requires OMP 019.8.10 or newer', '019.8.10'],
     ['Requires OMP 19.8.10 or newer. Requires OMP 19.8.4 or newer for images', '19.8.4'],
+    ['Requires OMP 19.8.4 or newer for images. Requires OMP 19.8.10 or newer', '19.8.4'],
   ];
   for (const [description, named] of stale) {
     await assert.rejects(validate(description, '>=19.8.10'),
