@@ -151,6 +151,41 @@ test('remote validation checks pinned runtime manifests and tracked regular exte
   await assert.rejects(validateRemoteCatalog(second, github({ runtimeName: '@actu4l-human/shared' })), /Duplicate runtime package name/);
 });
 
+function described(description) {
+  const entry = catalog();
+  entry.plugins[0].description = description;
+  return entry;
+}
+
+test('remote validation rejects a description that names an OMP version other than the pinned minimum', async () => {
+  const host = value => manifest => { manifest.omp.compatibility = { host: value }; };
+  const stale = described('Requires OMP 19.8.4 or newer. An extension for Oh My Pi');
+  await validateRemoteCatalog(stale, github({ change: host('>=19.8.4') }));
+  await assert.rejects(validateRemoteCatalog(stale, github({ change: host('>=19.8.10') })),
+    /omniroute: Description names OMP 19\.8\.4, but the pinned release requires OMP 19\.8\.10 or newer/);
+  await assert.rejects(validateRemoteCatalog(described('Needs OMP v19.8.4+'), github({ change: host('>=19.8.10') })),
+    /names OMP 19\.8\.4/);
+  for (const change of [undefined, host('^19.8.4'), host('>=19.8'), host(19)]) {
+    await assert.rejects(validateRemoteCatalog(stale, github({ change })), /does not declare omp\.compatibility\.host/);
+  }
+  await validateRemoteCatalog(catalog(), github({ change: host('>=19.8.10') }));
+});
+
+test('a release that raises the minimum is still proposed, and its catalog fails validation until the description changes', async t => {
+  const { file } = await localCatalog(t, described('Requires OMP 19.8.4 or newer.'));
+  const api = github({ releases: [release('v4.3.0'), release('v4.2.0')], change: manifest => {
+    manifest.omp.compatibility = { host: manifest.version === '4.2.0' ? '>=19.8.4' : '>=19.8.10' };
+  } });
+  const logs = [];
+  await runUpdateCheck({ file, ...api, write: true, log: line => logs.push(line) });
+  assert.deepEqual(logs, ['omniroute: 4.2.0 -> 4.3.0']);
+  const proposed = JSON.parse(await readFile(file, 'utf8'));
+  assert.equal(proposed.plugins[0].source.ref, 'v4.3.0');
+  await assert.rejects(validateRemoteCatalog(proposed, api), /requires OMP 19\.8\.10 or newer/);
+  proposed.plugins[0].description = 'Requires OMP 19.8.10 or newer.';
+  await validateRemoteCatalog(proposed, api);
+});
+
 test('GitHub client bounds bodies and does not follow or print untrusted response content', async () => {
   let calls = 0;
   const marker = 'private-upstream-marker';
