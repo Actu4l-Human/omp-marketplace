@@ -7,7 +7,7 @@
 ## Directory & Module Map
 
 - `.omp-plugin/marketplace.json`: Canonical OMP native marketplace catalog consumed by `omp plugin marketplace` and the GitHub Pages storefront.
-- `scripts/catalog.mjs`: Zero-dependency UTF-8 catalog parser, strict schema validator, and bounded GitHub REST client (`redirect: 'error'`, response size limits, annotated tag peeling, tree/blob verification of `package.json`, SPDX license, regular `.ts` `omp.extensions` files, and the `Requires OMP X.Y.Z or newer` sentence in each description against `omp.compatibility.host`).
+- `scripts/catalog.mjs`: Zero-dependency UTF-8 catalog parser, strict schema validator, and bounded GitHub REST client (`redirect: 'error'`, response size limits, annotated tag peeling, tree/blob verification of `package.json`, SPDX license, regular `.ts` `omp.extensions` files, a required `>=X.Y.Z` `omp.compatibility.host`, and the `Requires OMP X.Y.Z or newer` sentence in each description against that minimum).
 - `scripts/validate.mjs`: CLI entry point for offline (`--offline`) and live GitHub catalog validation.
 - `scripts/check-updates.mjs`: Discovers newer published stable SemVer releases for cataloged plugins (including `omp-plugin-released` dispatch handling) and optionally writes updated pins (`--write`).
 - `scripts/verify-update.mjs`: `workflow_run` verifier that validates automated catalog-only release PRs from `actu4l-automation[bot]` after all required CI checks succeed.
