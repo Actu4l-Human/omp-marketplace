@@ -73,12 +73,13 @@ jobs:
           test "$(gh api 'users/actu4l-automation%5Bbot%5D' --jq .id)" = "$BOT_ID"
           file=.omp-plugin/marketplace.json
           branch="automation/plugin-releases-$(git hash-object "$file")"
-          existing=$(gh pr list --base main --state open --json url,headRefName --jq '[.[] | select(.headRefName | startswith("automation/plugin-releases-"))][0].url // empty')
+          # A fork can use any branch name. Only this repository's branches count as proposals.
+          existing=$(gh pr list --base main --state open --limit 1000 --json url,headRefName,isCrossRepository --jq '[.[] | select((.isCrossRepository | not) and (.headRefName | startswith("automation/plugin-releases-")))][0].url // empty')
           if [[ -n "$existing" ]]; then
             echo "A release PR is already open: $existing"
             exit 0
           fi
-          previous=$(gh pr list --base main --head "$branch" --state closed --json url --jq '.[0].url // empty')
+          previous=$(gh pr list --base main --head "$branch" --state closed --json url,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].url // empty')
           if [[ -n "$previous" ]]; then
             echo "This catalog revision was already reviewed: $previous"
             exit 0
@@ -91,4 +92,4 @@ jobs:
           gh auth setup-git
           git push origin "HEAD:refs/heads/$branch"
           gh pr create --base main --head "$branch" --title 'chore: update verified plugin releases' \
-            --body 'The marketplace automatically squash-merges verified OmniRoute and Observability pins after all six checks pass on this commit. Convert to draft or close to stop the merge. Other changes need manual review.'
+            --body 'The marketplace automatically squash-merges verified OmniRoute and Observability pins after all four required checks pass on this commit. Convert to draft or close to stop the merge. Closing suppresses only this catalog revision. To keep a release out, add it to release-holds.json. Other changes need manual review.'

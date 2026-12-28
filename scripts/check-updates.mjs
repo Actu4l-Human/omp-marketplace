@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { CatalogError, catalogFile, compareVersions, discoverUpdates, errorMessage, isAutomatedPlugin, parseCatalog, readCatalog, stableVersion } from './catalog.mjs';
+import { CatalogError, catalogFile, compareVersions, discoverUpdates, errorMessage, holdsFile, isAutomatedPlugin, parseCatalog, readCatalog, readHolds, stableVersion } from './catalog.mjs';
 
 // Dispatch metadata is a hint for retrying the release list. Only GitHub discovery supplies pins.
 function expectedRelease(catalog, event) {
@@ -16,14 +16,17 @@ function expectedRelease(catalog, event) {
   return { index, version: tag.slice(1) };
 }
 
-export async function runUpdateCheck({ file = catalogFile, write = false, log = console.log,
+export async function runUpdateCheck({ file = catalogFile, holds = holdsFile, write = false, log = console.log,
   event, wait = delay, ...github } = {}) {
   const { catalog, text } = await readCatalog(file);
-  const expected = expectedRelease(catalog, event);
+  const announced = expectedRelease(catalog, event);
+  const held = await readHolds(holds);
+  // Discovery skips a held release, so its announcement has nothing to wait for.
+  const expected = announced && !held.has(catalog.plugins[announced.index].name + '@' + announced.version) ? announced : undefined;
   let updates;
   for (const pause of [0, 5000, 15000, 30000]) {
     if (pause) await wait(pause);
-    updates = await discoverUpdates(catalog, github);
+    updates = await discoverUpdates(catalog, held, github);
     if (!expected) break;
     const visible = updates.find(item => item.index === expected.index)?.version
       ?? catalog.plugins[expected.index].version;

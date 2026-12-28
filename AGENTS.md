@@ -8,9 +8,10 @@
 
 - `.omp-plugin/marketplace.json`: Canonical OMP native marketplace catalog consumed by `omp plugin marketplace` and the GitHub Pages storefront.
 - `scripts/catalog.mjs`: Zero-dependency UTF-8 catalog parser, strict schema validator, and bounded GitHub REST client (`redirect: 'error'`, response size limits, annotated tag peeling, tree/blob verification of `package.json`, SPDX license, regular `.ts` `omp.extensions` files, a required `>=X.Y.Z` `omp.compatibility.host`, and the `Requires OMP X.Y.Z or newer` sentence in each description against that minimum).
-- `scripts/validate.mjs`: CLI entry point for offline (`--offline`) and live GitHub catalog validation.
-- `scripts/check-updates.mjs`: Discovers newer published stable SemVer releases for cataloged plugins (including `omp-plugin-released` dispatch handling) and optionally writes updated pins (`--write`).
-- `scripts/verify-update.mjs`: `workflow_run` verifier that validates automated catalog-only release PRs from `actu4l-automation[bot]` after all required CI checks succeed.
+- `release-holds.json`: Reviewed list of rejected releases as `name@X.Y.Z`. The updater skips them, and neither `validate` nor the verifier accepts a catalog that pins one.
+- `scripts/validate.mjs`: CLI entry point for offline (`--offline`) and live GitHub catalog validation, including the holds file.
+- `scripts/check-updates.mjs`: Discovers newer published stable SemVer releases that are not held for cataloged plugins (including `omp-plugin-released` dispatch handling) and optionally writes updated pins (`--write`).
+- `scripts/verify-update.mjs`: `workflow_run` verifier that validates automated catalog-only release PRs from `actu4l-automation[bot]` after all required CI checks succeed. It rechecks the pins on `main` and refuses a held release or one that changes what its package installs.
 - `scripts/build.mjs`: Copies the explicit public storefront allowlist (`site/index.html`, `site/styles.css`, `site/app.js`, `site/assets/mark.svg`, and `.omp-plugin/marketplace.json`) into `dist/` for GitHub Pages.
 - `scripts/download-omp.mjs`: Downloads and verifies standalone OMP release binaries for CI smoke testing.
 - `scripts/smoke-install.mjs`: End-to-end smoke test exercising marketplace registration, plugin installation, loopback execution, upgrades, and removal in disposable OMP profiles.

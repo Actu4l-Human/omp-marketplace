@@ -1,10 +1,16 @@
 import { execFileSync } from 'node:child_process';
 import { appendFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { CatalogError, compareVersions, errorMessage, githubClient, isAutomatedPlugin, parseCatalog, validateRemoteCatalog } from './catalog.mjs';
+import { CatalogError, compareVersions, errorMessage, githubClient, isAutomatedPlugin, parseCatalog, parseHolds, rejectHeld, validateRemoteCatalog } from './catalog.mjs';
 
 const repo = 'Actu4l-Human/omp-marketplace';
 const file = '.omp-plugin/marketplace.json';
+const holds = 'release-holds.json';
+// The package.json fields that decide what `bun install --production` adds when OMP installs a plugin.
+const installFields = [
+  'dependencies', 'optionalDependencies', 'peerDependencies', 'peerDependenciesMeta', 'bundleDependencies',
+  'bundledDependencies', 'overrides', 'resolutions', 'patchedDependencies', 'workspaces',
+];
 const checks = [
   'validate', 'scan',
   'Install on ubuntu-latest (OMP latest)',
@@ -33,6 +39,13 @@ export function releasePins(before, after) {
   requireThat(changes && JSON.stringify(expected, null, 2) + '\n' === after,
     'Expected only version, tag and commit changes.');
   return next;
+}
+
+// Key order is not a change.
+function installs(manifest) {
+  return JSON.stringify(installFields.map(field => manifest[field] ?? null), (_, value) =>
+    value !== null && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1)) : value);
 }
 
 function successfulChecks(result, id, head) {
@@ -75,8 +88,16 @@ export async function verifyUpdate({ runId, attempt, base, botId, cwd, ...option
     && git('diff', '--name-only', '-z', base, head) === file + '\0'
     && git('ls-tree', head, '--', file) === '100644 blob ' + blob + '\t' + file + '\n',
     'Expected one catalog-only commit based on main with the proposed file hash.');
-  const next = releasePins(git('show', base + ':' + file), git('show', head + ':' + file));
-  await validateRemoteCatalog(next, options);
+  const current = git('show', base + ':' + file);
+  const next = releasePins(current, git('show', head + ':' + file));
+  rejectHeld(next, parseHolds(git('show', base + ':' + holds)));
+  const proposed = await validateRemoteCatalog(next, options);
+  // Verifying the pins on main also catches a current release whose tag moved or disappeared.
+  const pinned = await validateRemoteCatalog(parseCatalog(current), options);
+  for (const [index, plugin] of next.plugins.entries()) {
+    requireThat(installs(proposed[index]) === installs(pinned[index]),
+      plugin.name + ': Release changes what its package installs. Review it and merge it yourself.');
+  }
   return { number: pr.number, head };
 }
 

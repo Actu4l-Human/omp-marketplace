@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { parseCatalog, validateRemoteCatalog } from '../scripts/catalog.mjs';
+import { parseCatalog, parseHolds, rejectHeld, validateRemoteCatalog } from '../scripts/catalog.mjs';
 import { runUpdateCheck } from '../scripts/check-updates.mjs';
 import { releasePins, verifyUpdate } from '../scripts/verify-update.mjs';
 
@@ -359,7 +359,7 @@ test('auto-merge accepts either or both plugin bumps, preserving all other catal
   assert.throws(() => releasePins(pretty(listings()), pretty(listings())));
 });
 
-async function proposal(t) {
+async function proposal(t, held = []) {
   const dir = await mkdtemp(join(tmpdir(), 'marketplace-merge-'));
   t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 3 }));
   const remote = join(dir, 'upstream');
@@ -376,6 +376,8 @@ async function proposal(t) {
     git('commit', '-qm', 'Catalog fixture');
     return git('rev-parse', 'HEAD');
   }
+  await writeFile(join(remote, 'release-holds.json'), JSON.stringify(held) + '\n');
+  git('add', '--', 'release-holds.json');
   const base = await save();
   git('clone', '-q', '--no-local', '--depth=1', remote, cwd);
   bump(data.plugins[1]);
@@ -392,11 +394,13 @@ async function proposal(t) {
   const jobs = ['validate', 'scan', 'Install on ubuntu-latest (OMP latest)', 'Install on windows-latest (OMP latest)', 'pages'].map(name =>
     ({name, status: 'completed', run_id: run.id, head_sha: head, conclusion: name === 'pages' ? 'skipped' : 'success'}));
   const state = {run, pr, jobs: {jobs, total_count: jobs.length}};
-  async function check(change = () => {}, manifestChange) {
+  async function check(change = () => {}, manifestChange, publisher) {
     const copy = structuredClone(state);
     change(copy);
     const api = github({ releases: [release('v4.2.0'), release('v4.3.0')], change: manifestChange,
       intercept(path, search) {
+        const response = publisher?.(path);
+        if (response) return response;
         const prefix = '/repos/Actu4l-Human/omp-marketplace';
         if (path === prefix + '/actions/runs/17') return Response.json(copy.run);
         if (path === prefix + '/actions/runs/17/jobs') return Response.json(copy.jobs);
@@ -459,6 +463,58 @@ test('reject additional files, extra commits and a branch name that does not mat
       for (const job of f.jobs.jobs) job.head_sha = head;
     }), /catalog-only/);
   }
+});
+
+test('leave a release that changes what its package installs, or whose current pin moved, for a human', async t => {
+  const {check, state} = await proposal(t);
+  const released = fields => pkg => { if (pkg.version === '4.3.0') Object.assign(pkg, fields); };
+  for (const fields of [
+    {dependencies: {leftpad: '1.0.0'}}, {optionalDependencies: {leftpad: '1.0.0'}}, {overrides: {leftpad: '2.0.0'}},
+  ]) await assert.rejects(check(undefined, released(fields)), /observability: Release changes what its package installs/);
+  const bumped = pkg => { pkg.dependencies = {leftpad: pkg.version === '4.3.0' ? '1.0.1' : '1.0.0'}; };
+  await assert.rejects(check(undefined, bumped), /observability: Release changes what its package installs/);
+  const reordered = pkg => { pkg.dependencies = pkg.version === '4.3.0' ? {b: '1.0.0', a: '2.0.0'} : {a: '2.0.0', b: '1.0.0'}; };
+  assert.deepEqual(await check(undefined, reordered), {number: 12, head: state.pr.head.sha});
+  const moved = path => path.endsWith('/omp-observability/git/ref/tags/v4.2.0')
+    ? Response.json({ref: 'refs/tags/v4.2.0', object: {type: 'commit', sha: candidate}}) : undefined;
+  await assert.rejects(check(undefined, undefined, moved), /observability: Release tag does not match the pinned commit/);
+});
+
+test('refuse a proposal that carries a held release', async t => {
+  const {check} = await proposal(t, ['observability@4.3.0']);
+  await assert.rejects(check(), /observability: 4\.3\.0 is held in release-holds\.json/);
+});
+
+test('holds accept only unique name@X.Y.Z entries for listed plugins, and a catalog cannot pin a held release', () => {
+  assert.deepEqual([...parseHolds('["omniroute@4.3.0", "omniroute@4.4.0"]')], ['omniroute@4.3.0', 'omniroute@4.4.0']);
+  for (const text of ['', '{}', '[4]', '["omniroute"]', '["omniroute@4.3"]', '["omniroute@v4.3.0"]', '["@4.3.0"]',
+    '["omniroute@4.3.0 "]', '["omniroute@4.3.0","omniroute@4.3.0"]',
+    JSON.stringify(Array.from({length: 101}, (_, patch) => 'omniroute@1.0.' + patch))]) {
+    assert.throws(() => parseHolds(text), /release-holds\.json/, text);
+  }
+  rejectHeld(catalog(), parseHolds('["omniroute@4.3.0"]'));
+  assert.throws(() => rejectHeld(catalog(), parseHolds('["omniroute@4.2.0"]')), /omniroute: 4\.2\.0 is held in release-holds\.json/);
+  assert.throws(() => rejectHeld(catalog(), parseHolds('["OmniRoute@4.3.0"]')), /release-holds\.json names a plugin that is not listed/);
+});
+
+test('update check skips held releases and does not wait for a held announcement', async t => {
+  const {dir, file, original} = await localCatalog(t);
+  const holds = join(dir, 'release-holds.json');
+  const run = async (held, extra) => {
+    await writeFile(file, original);
+    await writeFile(holds, JSON.stringify(held));
+    const logs = [];
+    const api = github({releases: [release('v4.2.0'), release('v4.3.0'), release('v4.4.0')]});
+    await runUpdateCheck({file, holds, ...api, write: true, log: line => logs.push(line), wait: assert.fail, ...extra});
+    return logs;
+  };
+  assert.deepEqual(await run(['omniroute@4.4.0']), ['omniroute: 4.2.0 -> 4.3.0']);
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).plugins[0].version, '4.3.0');
+  const both = ['omniroute@4.3.0', 'omniroute@4.4.0'];
+  assert.deepEqual(await run(both), ['No stable release updates.']);
+  assert.deepEqual(await run(both, {event: notify('omp-omniroute', 'v4.4.0')}), ['No stable release updates.']);
+  assert.equal(await readFile(file, 'utf8'), original);
+  await assert.rejects(run(['omniroute@4.4']), /release-holds\.json/);
 });
 
 const notify = (repo = 'omp-observability', tag = 'v4.3.0') => ({
