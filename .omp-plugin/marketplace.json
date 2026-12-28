@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "omniroute",
-      "description": "Requires OMP 19.8.4 or newer. Connect to a self-hosted OmniRoute gateway for model discovery, streaming chat, tools, media and usage reports.",
+      "description": "Requires OMP 19.8.10 or newer. Connect to a self-hosted OmniRoute gateway for model discovery, streaming chat, tools, media and usage reports.",
       "version": "7.7.2",
       "source": {
         "source": "github",

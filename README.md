@@ -17,7 +17,7 @@ Restart OMP and run `/otel doctor`. Read the [configuration and privacy guide](h
 
 ## Install OmniRoute
 
-**OmniRoute 6 requires OMP 19.8.4 or newer.** Check `omp --version` before installing or upgrading. On an older host, [keep your compatible v5 installation](docs/installation.md#upgrading-from-omniroute-5).
+**OmniRoute 7 requires OMP 19.8.10 or newer.** Check `omp --version` before installing or upgrading. On an older host, [keep your compatible v5 or v6 installation](docs/installation.md#upgrading-from-omniroute-5).
 
 If you already load OmniRoute manually, [move the existing copy aside](docs/installation.md#migrate-a-manual-install) first. From a terminal with OMP and Git on `PATH`:
 
