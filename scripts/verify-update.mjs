@@ -9,7 +9,7 @@ const holds = 'release-holds.json';
 // The package.json fields that decide what `bun install --production` adds when OMP installs a plugin.
 const installFields = [
   'dependencies', 'optionalDependencies', 'peerDependencies', 'peerDependenciesMeta', 'bundleDependencies',
-  'bundledDependencies', 'overrides', 'resolutions', 'patchedDependencies', 'workspaces',
+  'bundledDependencies', 'overrides', 'resolutions', 'patchedDependencies', 'workspaces', 'catalog', 'catalogs',
 ];
 const checks = [
   'validate', 'scan',

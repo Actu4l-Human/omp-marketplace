@@ -376,8 +376,10 @@ async function proposal(t, held = []) {
     git('commit', '-qm', 'Catalog fixture');
     return git('rev-parse', 'HEAD');
   }
-  await writeFile(join(remote, 'release-holds.json'), JSON.stringify(held) + '\n');
-  git('add', '--', 'release-holds.json');
+  if (held) {
+    await writeFile(join(remote, 'release-holds.json'), JSON.stringify(held) + '\n');
+    git('add', '--', 'release-holds.json');
+  }
   const base = await save();
   git('clone', '-q', '--no-local', '--depth=1', remote, cwd);
   bump(data.plugins[1]);
@@ -468,9 +470,11 @@ test('reject additional files, extra commits and a branch name that does not mat
 test('leave a release that changes what its package installs, or whose current pin moved, for a human', async t => {
   const {check, state} = await proposal(t);
   const released = fields => pkg => { if (pkg.version === '4.3.0') Object.assign(pkg, fields); };
-  for (const fields of [
-    {dependencies: {leftpad: '1.0.0'}}, {optionalDependencies: {leftpad: '1.0.0'}}, {overrides: {leftpad: '2.0.0'}},
-  ]) await assert.rejects(check(undefined, released(fields)), /observability: Release changes what its package installs/);
+  for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies', 'peerDependenciesMeta', 'bundleDependencies',
+    'bundledDependencies', 'overrides', 'resolutions', 'patchedDependencies', 'workspaces', 'catalog', 'catalogs']) {
+    await assert.rejects(check(undefined, released({[field]: {leftpad: '1.0.0'}})),
+      /observability: Release changes what its package installs/, field);
+  }
   const bumped = pkg => { pkg.dependencies = {leftpad: pkg.version === '4.3.0' ? '1.0.1' : '1.0.0'}; };
   await assert.rejects(check(undefined, bumped), /observability: Release changes what its package installs/);
   const reordered = pkg => { pkg.dependencies = pkg.version === '4.3.0' ? {b: '1.0.0', a: '2.0.0'} : {a: '2.0.0', b: '1.0.0'}; };
@@ -483,12 +487,14 @@ test('leave a release that changes what its package installs, or whose current p
 test('refuse a proposal that carries a held release', async t => {
   const {check} = await proposal(t, ['observability@4.3.0']);
   await assert.rejects(check(), /observability: 4\.3\.0 is held in release-holds\.json/);
+  const missing = await proposal(t, null);
+  await assert.rejects(missing.check(), /Command failed/);
 });
 
 test('holds accept only unique name@X.Y.Z entries for listed plugins, and a catalog cannot pin a held release', () => {
   assert.deepEqual([...parseHolds('["omniroute@4.3.0", "omniroute@4.4.0"]')], ['omniroute@4.3.0', 'omniroute@4.4.0']);
   for (const text of ['', '{}', '[4]', '["omniroute"]', '["omniroute@4.3"]', '["omniroute@v4.3.0"]', '["@4.3.0"]',
-    '["omniroute@4.3.0 "]', '["omniroute@4.3.0","omniroute@4.3.0"]',
+    '["omniroute@4.3.0 "]', '["omniroute@4.3.0@x"]', '["omniroute@4.3.0","omniroute@4.3.0"]',
     JSON.stringify(Array.from({length: 101}, (_, patch) => 'omniroute@1.0.' + patch))]) {
     assert.throws(() => parseHolds(text), /release-holds\.json/, text);
   }
@@ -514,6 +520,11 @@ test('update check skips held releases and does not wait for a held announcement
   assert.deepEqual(await run(both), ['No stable release updates.']);
   assert.deepEqual(await run(both, {event: notify('omp-omniroute', 'v4.4.0')}), ['No stable release updates.']);
   assert.equal(await readFile(file, 'utf8'), original);
+  const pair = await localCatalog(t, listings());
+  await writeFile(holds, '["observability@4.3.0"]');
+  await runUpdateCheck({file: pair.file, holds, ...github({releases: [release('v4.2.0'), release('v4.3.0')]}),
+    write: true, log() {}, wait: assert.fail});
+  assert.deepEqual(JSON.parse(await readFile(pair.file, 'utf8')).plugins.map(item => item.version), ['4.3.0', '4.2.0']);
   await assert.rejects(run(['omniroute@4.4']), /release-holds\.json/);
 });
 
