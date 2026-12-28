@@ -283,15 +283,21 @@ async function packageManifest(get, entry) {
   return manifest;
 }
 
-// The updater rewrites pins only, so an OMP version named in a description goes stale when a release changes its minimum.
+// The updater rewrites pins only, so the minimum in a description goes stale when a release changes it.
+// Only one exact sentence is compared: free text cannot tell a stated minimum from another OMP version.
 function verifyStatedMinimum(description, manifest) {
-  const stated = [...description.matchAll(/\b(?:OMP|Oh My Pi)[\s-]*v?(\d+(?:\.\d+)+)/gi)].map(match => match[1]);
-  if (stated.length === 0) return;
+  const stated = [...description.matchAll(/Requires OMP (\d+(?:\.\d+)*) or newer/g)].map(match => match[1]);
   const host = manifest.omp?.compatibility?.host;
   const minimum = typeof host === 'string' && host.startsWith('>=') && stableVersion(host.slice(2)) ? host.slice(2) : undefined;
-  requireThat(minimum, 'Description names an OMP version, but the pinned package.json does not declare omp.compatibility.host as >=X.Y.Z.');
+  if (!minimum) {
+    requireThat(stated.length === 0, 'Description states a minimum OMP version, but the pinned package.json does not declare omp.compatibility.host as >=X.Y.Z.');
+    return;
+  }
+  requireThat(stated.length > 0, 'Description must include "Requires OMP ' + minimum + ' or newer", the minimum that the pinned release declares.');
   for (const version of stated) {
-    requireThat(version === minimum, 'Description names OMP ' + version + ', but the pinned release requires OMP ' + minimum + ' or newer.');
+    const parts = version.split('.');
+    while (parts.length < 3) parts.push('0');
+    requireThat(parts.join('.') === minimum, 'Description names OMP ' + version + ', but the pinned release requires OMP ' + minimum + ' or newer.');
   }
 }
 
