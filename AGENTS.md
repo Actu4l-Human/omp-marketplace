@@ -11,6 +11,7 @@
 - `release-holds.json`: Reviewed list of rejected releases as `name@X.Y.Z`. The updater skips them, and neither `validate` nor the verifier accepts a catalog that pins one.
 - `scripts/validate.mjs`: CLI entry point for offline (`--offline`) and live GitHub catalog validation, including the holds file.
 - `scripts/check-updates.mjs`: Discovers newer published stable SemVer releases that are not held for cataloged plugins (including `omp-plugin-released` dispatch handling) and optionally writes updated pins (`--write`).
+- `scripts/check-release.mjs`: Read-only preflight for one published plugin tag against the catalog, release holds and auto-merge rules.
 - `scripts/verify-update.mjs`: `workflow_run` verifier that validates automated catalog-only release PRs from `actu4l-automation[bot]` after all required CI checks succeed. It rechecks the pins on `main` and refuses a held release or one that changes what its package installs.
 - `scripts/build.mjs`: Copies the explicit public storefront allowlist (`site/index.html`, `site/styles.css`, `site/app.js`, `site/assets/mark.svg`, and `.omp-plugin/marketplace.json`) into `dist/` for GitHub Pages.
 - `scripts/download-omp.mjs`: Downloads and verifies standalone OMP release binaries for CI smoke testing.
@@ -18,7 +19,7 @@
 - `site/`: Static GitHub Pages storefront (`index.html`, `app.js`, `styles.css`, `assets/mark.svg`).
 - `test/catalog.test.mjs`: `node:test` unit suite covering catalog schema validation, GitHub API bounds, update discovery, and auto-merge verification.
 - `docs/`: Operational guides (`installation.md`, `compatibility.md`, `publishing.md`, `troubleshooting.md`).
-- `.github/workflows/`: `ci.yml` (validation, Gitleaks credential scan, Ubuntu/Windows OMP matrix smoke tests, and Pages deploy), `check-updates.yml`, and `merge-updates.yml`.
+- `.github/workflows/`: `ci.yml` (validation, Gitleaks credential scan, Ubuntu/Windows OMP latest smoke tests, Ubuntu per-plugin minimum smoke and Pages deploy), `check-updates.yml`, and `merge-updates.yml`.
 
 ## Tech Stack & Prerequisites
 
@@ -47,6 +48,9 @@ npm run check-updates
 # Update .omp-plugin/marketplace.json with newer stable release pins
 npm run check-updates -- --write
 
+# Preflight a published release from a listed plugin repository
+npm run check-release -- <owner/repo> <vX.Y.Z>
+
 # Validate offline and build the static GitHub Pages artifact in dist/
 npm run build
 
@@ -58,7 +62,7 @@ There is no separate linter or TypeScript compile step in this repository.
 
 ## Conventions & Safety Notes
 
-- **Protected `main` branch**: The `main` ruleset blocks direct pushes and requires an up-to-date pull request with all four CI checks (`validate`, `scan`, and the two Ubuntu/Windows `Install on ... (OMP latest)` matrix jobs). Keep job names in `.github/workflows/ci.yml` synchronized with `scripts/verify-update.mjs` and repository rulesets.
+- **Protected `main` branch**: The `main` ruleset blocks direct pushes and requires an up-to-date pull request. The auto-merge verifier requires five CI checks: `validate`, `scan`, both Ubuntu/Windows `Install on ... (OMP latest)` jobs and `Install on ubuntu-latest (OMP minimum)`. Keep job names in `.github/workflows/ci.yml` synchronized with `scripts/verify-update.mjs` and the [repository ruleset](docs/publishing.md#repository-settings).
 - **Immutable release pins**: Every plugin entry in `.omp-plugin/marketplace.json` must pin a published, non-draft, non-prerelease `vX.Y.Z` tag and its exact 40-character lowercase commit SHA under an allowlisted `Actu4l-Human/*` public repository. Never pin branch names such as `main`.
 - **Storefront isolation**: `scripts/build.mjs` intentionally copies only specific allowlisted files to `dist/`. Never copy the repository root, development scripts, or installed plugin code into `dist/`.
 - **Secrets & security**: Never place `GH_TOKEN`, `AUTOMATION_APP_PRIVATE_KEY`, or OMP gateway credentials into tracked files, tests, or command arguments. CI enforces Gitleaks scanning on worktrees and commits.

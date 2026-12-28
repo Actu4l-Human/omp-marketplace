@@ -15,6 +15,7 @@ const checks = [
   'validate', 'scan',
   'Install on ubuntu-latest (OMP latest)',
   'Install on windows-latest (OMP latest)',
+  'Install on ubuntu-latest (OMP minimum)',
 ];
 
 function requireThat(ok, message) {
@@ -46,6 +47,10 @@ function installs(manifest) {
   return JSON.stringify(installFields.map(field => manifest[field] ?? null), (_, value) =>
     value !== null && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1)) : value);
+}
+
+export function samePackageInstall(before, after) {
+  return installs(before) === installs(after);
 }
 
 function successfulChecks(result, id, head) {
@@ -95,7 +100,7 @@ export async function verifyUpdate({ runId, attempt, base, botId, cwd, ...option
   // Verifying the pins on main also catches a current release whose tag moved or disappeared.
   const pinned = await validateRemoteCatalog(parseCatalog(current), options);
   for (const [index, plugin] of next.plugins.entries()) {
-    requireThat(installs(proposed[index]) === installs(pinned[index]),
+    requireThat(samePackageInstall(pinned[index], proposed[index]),
       plugin.name + ': Release changes what its package installs. Review it and merge it yourself.');
   }
   return { number: pr.number, head };

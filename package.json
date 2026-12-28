@@ -8,6 +8,7 @@
     "test": "node --test",
     "validate": "node scripts/validate.mjs",
     "check-updates": "node scripts/check-updates.mjs",
+    "check-release": "node scripts/check-release.mjs",
     "build": "node scripts/validate.mjs --offline && node scripts/build.mjs",
     "smoke": "node scripts/smoke-install.mjs"
   }

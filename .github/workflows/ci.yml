@@ -80,13 +80,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - run: npm run smoke
 
+  install-minimum:
+    if: github.event_name != 'push'
+    needs: validate
+    name: Install on ubuntu-latest (OMP minimum)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node scripts/download-omp.mjs minimum
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: npm run smoke -- --minimum
+
   pages:
-    needs: [validate, scan, install]
-    # Push intentionally skips scan and install; manual deploys require both.
+    needs: [validate, scan, install, install-minimum]
+    # Push intentionally skips scan and install checks; manual deploys require them.
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' && needs.validate.result == 'success' &&
       (github.event_name == 'push' ||
-       (github.event_name == 'workflow_dispatch' && needs.scan.result == 'success' && needs.install.result == 'success'))
+       (github.event_name == 'workflow_dispatch' && needs.scan.result == 'success' &&
+        needs.install.result == 'success' && needs.install-minimum.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

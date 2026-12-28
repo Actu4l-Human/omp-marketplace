@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { parseCatalog, parseHolds, rejectHeld, validateRemoteCatalog } from '../scripts/catalog.mjs';
+import { descriptionMinimum, parseCatalog, parseHolds, rejectHeld, validateRemoteCatalog } from '../scripts/catalog.mjs';
+import { runReleaseCheck } from '../scripts/check-release.mjs';
 import { runUpdateCheck } from '../scripts/check-updates.mjs';
+import { minimumTargets, ompReleaseTags } from '../scripts/download-omp.mjs';
 import { releasePins, verifyUpdate } from '../scripts/verify-update.mjs';
 
 const owner = 'Actu4l-Human';
@@ -192,6 +194,37 @@ test('remote validation requires the description to state the pinned minimum as 
   }
 });
 
+test('catalog descriptions yield the validated minimum OMP version', () => {
+  assert.equal(descriptionMinimum('Tested on OMP 99.0.0. Requires OMP 19.8.6 or newer.'), '19.8.6');
+  assert.equal(descriptionMinimum('Requires OMP 19.8 or newer. Requires OMP 19.8.0 or newer.'), '19.8.0');
+  assert.throws(() => descriptionMinimum('Tested on OMP 19.8.6.'), /Requires OMP/);
+  assert.throws(() => descriptionMinimum('Requires OMP 19.8.6 or newer. Requires OMP 19.8.10 or newer.'), /conflict/i);
+  assert.throws(() => descriptionMinimum('Requires OMP 019.8.6 or newer.'), /invalid/i);
+});
+
+test('minimum OMP downloads select one exact tag per distinct plugin minimum', () => {
+  const plugins = [
+    { description: 'Requires OMP 19.8.10 or newer.' },
+    { description: 'Requires OMP 19.8.6 or newer.' },
+    { description: 'Requires OMP 19.8.10 or newer. Tested on OMP 20.0.0.' },
+  ];
+  assert.deepEqual(ompReleaseTags('minimum', plugins), ['v19.8.10', 'v19.8.6']);
+  assert.deepEqual(ompReleaseTags('latest'), ['latest']);
+  assert.deepEqual(ompReleaseTags('v19.8.6'), ['v19.8.6']);
+  assert.throws(() => ompReleaseTags('v19.8.6-rc.1'), /stable OMP tag/);
+});
+
+test('each plugin is smoke-tested on the binary and exact version of its own minimum', () => {
+  const omni = { name: 'omniroute', description: 'Requires OMP 19.8.10 or newer.' };
+  const otel = { name: 'observability', description: 'Requires OMP 19.8.6 or newer.' };
+  const targets = minimumTargets([omni, otel], tag => join('/downloads', tag, 'omp'));
+  assert.deepEqual(targets.map(target => [target.entry.name, target.expectedVersion]),
+    [['omniroute', '19.8.10'], ['observability', '19.8.6']]);
+  for (const target of targets) {
+    assert.equal(target.binary, resolve('/downloads', 'v' + target.expectedVersion, 'omp'));
+  }
+});
+
 test('remote validation rejects a pinned release that does not declare its minimum as >=X.Y.Z', async () => {
   const host = value => manifest => { manifest.omp.compatibility = { host: value }; };
   const undeclared = [
@@ -252,6 +285,57 @@ async function localCatalog(t, data = catalog()) {
   await writeFile(file, original);
   return { dir, file, original };
 }
+
+test('publisher preflight reports the outcome for an exact published tag', async t => {
+  const { dir, file, original } = await localCatalog(t);
+  const holds = join(dir, 'release-holds.json');
+  const normal = [release('v4.2.0'), release('v4.3.0')];
+  const cases = [
+    { label: 'eligible', status: 0, verdict: /merges automatically/i, reasons: [
+      /Repository identity: Actu4l-Human\/omp-omniroute/, /Published stable release: v4\.3\.0/,
+      /Release tag and commit: v4\.3\.0 at b{40}/, /package\.json version, license, runtime name and omp\.extensions:/,
+      /omp\.compatibility\.host: >=19\.8\.10/, /Catalog description: Matches/, /Package install: Unchanged/,
+    ] },
+    { label: 'higher minimum', status: 0, verdict: /needs a maintainer/i,
+      change: p => { p.omp.compatibility.host = '>=19.9.0'; },
+      reasons: [/validate will fail.*until the description changes/i, /Requires OMP 19\.9\.0 or newer/] },
+    { label: 'dependencies', status: 0, verdict: /needs a maintainer/i,
+      change: p => { p.dependencies = { leftpad: '1.0.0' }; },
+      reasons: [/proposed but will not merge automatically/i] },
+    { label: 'held', held: ['omniroute@4.3.0'], status: 1, verdict: /fails/i, reasons: [/held in release-holds\.json/i] },
+    { label: 'older', tag: 'v4.1.0', releases: [...normal, release('v4.1.0')], status: 1, verdict: /fails/i,
+      reasons: [/not newer than.*4\.2\.0/i] },
+    { label: 'superseded', releases: [...normal, release('v4.4.0')], status: 0, verdict: /needs a maintainer/i,
+      reasons: [/the updater will propose v4\.4\.0 instead/i] },
+    { label: 'superseded by a held release', held: ['omniroute@4.4.0'], releases: [...normal, release('v4.4.0')],
+      status: 0, verdict: /merges automatically/i, reasons: [/Not held/] },
+    { label: 'already pinned', tag: 'v4.2.0', status: 1, verdict: /fails/i, reasons: [/not newer than.*4\.2\.0/i] },
+    { label: 'draft', releases: [normal[0], release('v4.3.0', { draft: true })], status: 1, verdict: /fails/i,
+      reasons: [/not a published stable GitHub release/i] },
+    { label: 'missing', releases: [normal[0]], status: 1, verdict: /fails/i, reasons: [/release.*HTTP 404/i] },
+    { label: 'unlisted', repo: owner + '/not-listed', status: 1, verdict: /fails/i, reasons: [/not listed/i] },
+    { label: 'invalid tag', tag: 'v4.3.0-rc.1', status: 1, verdict: /fails/i, reasons: [/usage:/i] },
+    { label: 'invalid host range', status: 1, verdict: /fails/i,
+      change: p => { p.omp.compatibility.host = '>=19.8.10 <20'; }, reasons: [/omp\.compatibility\.host as >=X\.Y\.Z/] },
+    { label: 'unsafe response body', status: 1, verdict: /fails/i,
+      intercept: path => path === repoPath ? new Response('private response data', { status: 403 }) : undefined,
+      reasons: [/repository.*HTTP 403/i] },
+  ];
+  for (const row of cases) await t.test(row.label, async () => {
+    await writeFile(holds, JSON.stringify(row.held ?? []));
+    const lines = [];
+    const tag = row.tag ?? 'v4.3.0';
+    const api = github({ releases: row.releases ?? normal, candidateVersion: tag.slice(1), intercept: row.intercept,
+      change: manifest => { if (manifest.version !== '4.2.0') row.change?.(manifest); } });
+    const status = await runReleaseCheck([row.repo ?? owner + '/omp-omniroute', tag],
+      { file, holds, log: line => lines.push(line), ...api });
+    assert.equal(status, row.status);
+    assert.match(lines.at(-1), row.verdict);
+    for (const reason of row.reasons ?? []) assert.match(lines.join('\n'), reason);
+    assert.doesNotMatch(lines.join('\n'), /private response data/);
+  });
+  assert.equal(await readFile(file, 'utf8'), original, 'preflight must not change the catalog');
+});
 
 test('update check picks the greatest published stable SemVer across pages, peels its tag, and is idempotent', async t => {
   const { file, original } = await localCatalog(t);
@@ -393,7 +477,8 @@ async function proposal(t, held = []) {
   };
   const pr = {number: 12, state: 'open', draft: false, user: bot,
     head: {repo, ref: branch, sha: head}, base: {repo, ref: 'main', sha: base}};
-  const jobs = ['validate', 'scan', 'Install on ubuntu-latest (OMP latest)', 'Install on windows-latest (OMP latest)', 'pages'].map(name =>
+  const jobs = ['validate', 'scan', 'Install on ubuntu-latest (OMP latest)', 'Install on windows-latest (OMP latest)',
+    'Install on ubuntu-latest (OMP minimum)', 'pages'].map(name =>
     ({name, status: 'completed', run_id: run.id, head_sha: head, conclusion: name === 'pages' ? 'skipped' : 'success'}));
   const state = {run, pr, jobs: {jobs, total_count: jobs.length}};
   async function check(change = () => {}, manifestChange, publisher) {
@@ -448,8 +533,19 @@ test('ignore closed and draft PRs, reject untrusted runs, stale heads and incomp
     f => f.jobs.jobs[3].run_id++,
     f => { f.jobs.jobs.shift(); f.jobs.total_count--; },
     f => f.jobs.total_count++,
-    f => f.jobs.jobs[4].conclusion = 'success',
+    f => f.jobs.jobs.find(job => job.name === 'pages').conclusion = 'success',
   ]) await assert.rejects(check(change), /successful Marketplace|same-repository|must have succeeded/);
+});
+
+test('reject a release proposal if the minimum OMP installation check is missing or skipped', async t => {
+  const {check} = await proposal(t);
+  const name = 'Install on ubuntu-latest (OMP minimum)';
+  await assert.rejects(check(f => {
+    f.jobs.jobs = f.jobs.jobs.filter(job => job.name !== name);
+    f.jobs.total_count = f.jobs.jobs.length;
+  }), /Every Marketplace PR check must have succeeded/);
+  await assert.rejects(check(f => { f.jobs.jobs.find(job => job.name === name).conclusion = 'skipped'; }),
+    /Every Marketplace PR check must have succeeded/);
 });
 
 test('reject additional files, extra commits and a branch name that does not match the catalog blob', async t => {
