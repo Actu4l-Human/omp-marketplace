@@ -418,7 +418,9 @@ async function inspectRemote(catalog, options, { held, candidate } = {}) {
         if (target) {
           const pinned = version === plugin.version ? manifest : (await inspectPackage(get, plugin, plugin.version)).manifest;
           if (pinned !== manifest) descriptionMinimum(plugin.description, declaredMinimum(pinned));
-          comparison = { minimum, manifest, pinned };
+          // The updater proposes the newest release that is not held, which need not be this one.
+          const newest = version === plugin.version ? version : await latestVersion(get, plugin, held);
+          comparison = { minimum, manifest, pinned, newest };
         }
       }
       if (version !== plugin.version) updates.push({ index, name: plugin.name, previous: plugin.version, version, ref, sha: commit });
@@ -443,6 +445,6 @@ export async function discoverUpdates(catalog, held, options) {
   return (await inspectRemote(catalog, options, { held })).updates;
 }
 
-export async function inspectProposedRelease(catalog, index, version, report, options) {
-  return (await inspectRemote(catalog, options, { candidate: { index, version, report } })).comparison;
+export async function inspectProposedRelease(catalog, index, version, report, options, held = new Set()) {
+  return (await inspectRemote(catalog, options, { candidate: { index, version, report }, held })).comparison;
 }

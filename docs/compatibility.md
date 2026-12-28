@@ -11,7 +11,7 @@ Observability registers local upgrade guidance on older hosts. On supported host
 
 Use a stable OMP release. The marketplace can install a plugin even when the host is too old to run it. OmniRoute refuses to activate on unsupported hosts and offers local upgrade guidance. See [upgrading from OmniRoute 5](installation.md#upgrading-from-omniroute-5). Node 24 is used for catalog maintenance and tests, not required by the installer for OmniRoute.
 
-Pull requests and manual runs check Ubuntu and Windows against the latest stable OMP release, exercising discovery, commands, streaming and a real local read-tool round trip. `Install on ubuntu-latest (OMP minimum)` runs each plugin on exactly the OMP version in its catalog description. Each plugin's own CI also checks refusal behavior on older hosts.
+Pull requests and manual runs check Ubuntu and Windows against the latest stable OMP release, exercising discovery, commands, streaming and a real local read-tool round trip. `Install on ubuntu-latest (OMP minimum)` installs each plugin on Ubuntu, on exactly the OMP version in its catalog description. The minimum versions are not tested on Windows. Each plugin's own CI also checks refusal behavior on older hosts.
 
 The [marketplace checks](https://github.com/Actu4l-Human/omp-marketplace/actions/workflows/ci.yml) cover the pinned commit, version, runtime link, manual backup, named-profile upgrade and removal. They use disposable profiles, synthetic credentials and a loopback server, not live gateway permissions or billing. The deployment after a merge does not repeat the installation checks.
 

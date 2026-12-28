@@ -8,7 +8,7 @@ import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {promisify} from 'node:util';
 import {compareVersions, descriptionMinimum, readCatalog, stableVersion} from './catalog.mjs';
-import {ompBinaryPath} from './download-omp.mjs';
+import {minimumTargets, ompBinaryPath} from './download-omp.mjs';
 
 const run = promisify(execFile);
 const root = resolve(import.meta.dirname, '..');
@@ -256,10 +256,7 @@ async function smoke(entries, binary, expectedVersion) {
 }
 
 if (process.argv.includes('--minimum')) {
-  for (const entry of catalog.plugins) {
-    const minimum = descriptionMinimum(entry.description);
-    await smoke([entry], resolve(ompBinaryPath('v' + minimum)), minimum);
-  }
+  for (const { entry, binary, expectedVersion } of minimumTargets(catalog.plugins)) await smoke([entry], binary, expectedVersion);
 } else {
   const binary = process.env.OMP_BIN ? resolve(process.env.OMP_BIN) : 'omp';
   await smoke(catalog.plugins, binary);

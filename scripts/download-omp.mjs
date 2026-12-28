@@ -2,7 +2,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {createWriteStream} from 'node:fs';
 import {appendFile, chmod, mkdir} from 'node:fs/promises';
-import {dirname, join} from 'node:path';
+import {dirname, join, resolve} from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {pathToFileURL} from 'node:url';
 import {descriptionMinimum, readCatalog, stableVersion} from './catalog.mjs';
@@ -15,6 +15,14 @@ export function ompReleaseTags(selection, plugins) {
   if (selection === 'minimum') return [...new Set(plugins.map(plugin => 'v' + descriptionMinimum(plugin.description)))];
   if (selection === 'latest' || stableTag(selection)) return [selection];
   throw new Error('Expected latest, minimum or a stable OMP tag');
+}
+
+/** Each plugin with the binary and exact version of its own declared minimum. */
+export function minimumTargets(plugins, binaryPath = ompBinaryPath) {
+  return plugins.map(entry => {
+    const minimum = descriptionMinimum(entry.description);
+    return { entry, binary: resolve(binaryPath('v' + minimum)), expectedVersion: minimum };
+  });
 }
 
 export function ompBinaryPath(tag) {

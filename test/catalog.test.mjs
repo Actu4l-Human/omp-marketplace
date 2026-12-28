@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { descriptionMinimum, parseCatalog, parseHolds, rejectHeld, validateRemoteCatalog } from '../scripts/catalog.mjs';
 import { runReleaseCheck } from '../scripts/check-release.mjs';
 import { runUpdateCheck } from '../scripts/check-updates.mjs';
-import { ompReleaseTags } from '../scripts/download-omp.mjs';
+import { minimumTargets, ompReleaseTags } from '../scripts/download-omp.mjs';
 import { releasePins, verifyUpdate } from '../scripts/verify-update.mjs';
 
 const owner = 'Actu4l-Human';
@@ -214,6 +214,17 @@ test('minimum OMP downloads select one exact tag per distinct plugin minimum', (
   assert.throws(() => ompReleaseTags('v19.8.6-rc.1'), /stable OMP tag/);
 });
 
+test('each plugin is smoke-tested on the binary and exact version of its own minimum', () => {
+  const omni = { name: 'omniroute', description: 'Requires OMP 19.8.10 or newer.' };
+  const otel = { name: 'observability', description: 'Requires OMP 19.8.6 or newer.' };
+  const targets = minimumTargets([omni, otel], tag => join('/downloads', tag, 'omp'));
+  assert.deepEqual(targets.map(target => [target.entry.name, target.expectedVersion]),
+    [['omniroute', '19.8.10'], ['observability', '19.8.6']]);
+  for (const target of targets) {
+    assert.equal(target.binary, resolve('/downloads', 'v' + target.expectedVersion, 'omp'));
+  }
+});
+
 test('remote validation rejects a pinned release that does not declare its minimum as >=X.Y.Z', async () => {
   const host = value => manifest => { manifest.omp.compatibility = { host: value }; };
   const undeclared = [
@@ -294,6 +305,10 @@ test('publisher preflight reports the outcome for an exact published tag', async
     { label: 'held', held: ['omniroute@4.3.0'], status: 1, verdict: /fails/i, reasons: [/held in release-holds\.json/i] },
     { label: 'older', tag: 'v4.1.0', releases: [...normal, release('v4.1.0')], status: 1, verdict: /fails/i,
       reasons: [/not newer than.*4\.2\.0/i] },
+    { label: 'superseded', releases: [...normal, release('v4.4.0')], status: 0, verdict: /needs a maintainer/i,
+      reasons: [/the updater will propose v4\.4\.0 instead/i] },
+    { label: 'superseded by a held release', held: ['omniroute@4.4.0'], releases: [...normal, release('v4.4.0')],
+      status: 0, verdict: /merges automatically/i, reasons: [/Not held/] },
     { label: 'already pinned', tag: 'v4.2.0', status: 1, verdict: /fails/i, reasons: [/not newer than.*4\.2\.0/i] },
     { label: 'draft', releases: [normal[0], release('v4.3.0', { draft: true })], status: 1, verdict: /fails/i,
       reasons: [/not a published stable GitHub release/i] },

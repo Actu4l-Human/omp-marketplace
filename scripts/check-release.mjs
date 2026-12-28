@@ -24,16 +24,19 @@ export async function runReleaseCheck(args, { file = catalogFile, holds = holdsF
     pass('Catalog listing', plugin.name);
     if (compareVersions(version, plugin.version) > 0) pass('Version', tag + ' is newer than catalog pin ' + plugin.source.ref + '.');
     else note('Version', tag + ' is not newer than catalog pin ' + plugin.source.ref + '.');
+    const held = await readHolds(holds);
     try {
       const proposed = { ...catalog, plugins: catalog.plugins.with(index, { ...plugin, version }) };
-      rejectHeld(proposed, await readHolds(holds));
+      rejectHeld(proposed, held);
       pass('Release hold', 'Not held.');
     } catch (error) {
       note('Release hold', errorMessage(error));
     }
+    const { minimum, manifest, pinned, newest } = await inspectProposedRelease(catalog, index, version, pass, github, held);
+    if (compareVersions(version, plugin.version) > 0 && newest && newest !== version)
+      note('Newest release', tag + ' is not the newest release. The updater will propose v' + newest + ' instead.', manual);
     const automated = isAutomatedPlugin(plugin);
     if (!automated) note('Automation', 'The updater does not propose releases for this listing.', manual);
-    const { minimum, manifest, pinned } = await inspectProposedRelease(catalog, index, version, pass, github);
     try {
       descriptionMinimum(plugin.description, minimum);
       pass('Catalog description', 'Matches the declared minimum OMP ' + minimum + '.');
