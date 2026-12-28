@@ -260,9 +260,10 @@ async function latestVersion(get, { name, version: pinned }, held) {
   throw new CatalogError('GitHub release list exceeded the pagination limit.');
 }
 
-async function releaseCommit(get, ref) {
+async function releaseCommit(get, ref, report) {
   const { data: release } = await get('/releases/tags/' + ref, 'release');
   requireThat(release?.tag_name === ref && isPublishedRelease(release), 'Pinned tag is not a published stable GitHub release.');
+  report?.('Published stable release', ref);
   const { data: reference } = await get('/git/ref/tags/' + ref, 'release tag');
   requireThat(reference?.ref === 'refs/tags/' + ref, 'GitHub did not return the exact release tag.');
   let object = reference.object;
@@ -313,13 +314,17 @@ async function packageManifest(get, entry) {
   return manifest;
 }
 
-// The updater rewrites pins only, so the minimum in a description goes stale when a release changes it.
-// Only one exact sentence is compared: free text cannot tell a stated minimum from another OMP version.
-function verifyStatedMinimum(description, manifest) {
-  const stated = [...description.matchAll(/Requires OMP (\d+(?:\.\d+)*) or newer/g)].map(match => match[1]);
+function declaredMinimum(manifest) {
   const host = manifest.omp?.compatibility?.host;
   const minimum = typeof host === 'string' && host.startsWith('>=') && stableVersion(host.slice(2)) ? host.slice(2) : undefined;
   requireThat(minimum, 'Pinned package.json must declare omp.compatibility.host as >=X.Y.Z.');
+  return minimum;
+}
+
+// The updater rewrites pins only, so the minimum in a description goes stale when a release changes it.
+// Only the requirement sentence is compared: free text can mention other OMP versions.
+export function verifyStatedMinimum(description, minimum) {
+  const stated = [...description.matchAll(/Requires OMP (\d+(?:\.\d+)*) or newer/g)].map(match => match[1]);
   requireThat(stated.length > 0, 'Description must include "Requires OMP ' + minimum + ' or newer", the minimum that the pinned release declares.');
   for (const version of stated) {
     const parts = version.split('.');
@@ -365,36 +370,59 @@ async function verifyPackage(get, commit, version, license) {
   return manifest;
 }
 
-// With `held`, also discover each plugin's newest release that is not held.
-async function inspectRemote(catalog, options, held) {
+async function inspectPackage(get, plugin, version, report) {
+  const ref = 'v' + version;
+  const commit = await releaseCommit(get, ref, report);
+  if (version === plugin.version) requireThat(commit === plugin.source.sha, 'Release tag does not match the pinned commit.');
+  report?.('Release tag and commit', ref + ' at ' + commit);
+  const manifest = await verifyPackage(get, commit, version, plugin.license);
+  report?.('package.json version, license, runtime name and omp.extensions', manifest.name);
+  return { ref, commit, manifest };
+}
+
+// With `held`, discover the newest release not held. With `candidate`, inspect an exact release and its baseline.
+async function inspectRemote(catalog, options, { held, candidate } = {}) {
   validateCatalog(catalog);
   const api = githubClient(options);
   const names = new Set();
   const updates = [];
   const manifests = [];
+  let comparison;
   for (const [index, plugin] of catalog.plugins.entries()) {
-    const { repo, ref, sha: pin } = plugin.source;
+    const { repo } = plugin.source;
     const get = (suffix, label) => api(repo, suffix, label);
+    const target = candidate?.index === index ? candidate : undefined;
+    const report = target?.report;
     try {
       const { data: repository } = await get('', 'repository');
       requireThat(repository?.owner?.login === owner && typeof repository.full_name === 'string'
         && repository.full_name.toLowerCase() === repo.toLowerCase() && repository.private === false,
         'GitHub did not confirm the allowlisted public repository identity.');
-      const version = held ? await latestVersion(get, plugin, held) : plugin.version;
-      const wanted = 'v' + version;
-      const commit = await releaseCommit(get, wanted);
-      if (wanted === ref) requireThat(commit === pin, 'Release tag does not match the pinned commit.');
-      const manifest = await verifyPackage(get, commit, version, plugin.license);
+      report?.('Repository identity', repo);
+      const version = target?.version ?? (held ? await latestVersion(get, plugin, held) : plugin.version);
+      const { ref, commit, manifest } = await inspectPackage(get, plugin, version, report);
       unique(names, manifest.name, 'Duplicate runtime package name.');
-      // A newer release may change the minimum. Its proposal fails this check until the description changes.
-      if (wanted === ref) verifyStatedMinimum(plugin.description, manifest);
-      if (wanted !== ref) updates.push({ index, name: plugin.name, previous: plugin.version, version, ref: wanted, sha: commit });
+      if (version === plugin.version || target) {
+        const minimum = declaredMinimum(manifest);
+        report?.('omp.compatibility.host', '>=' + minimum);
+        if (version === plugin.version) verifyStatedMinimum(plugin.description, minimum);
+        if (target) {
+          const pinned = version === plugin.version ? manifest : (await inspectPackage(get, plugin, plugin.version)).manifest;
+          if (pinned !== manifest) verifyStatedMinimum(plugin.description, declaredMinimum(pinned));
+          comparison = { minimum, manifest, pinned };
+        }
+      }
+      if (version !== plugin.version) updates.push({ index, name: plugin.name, previous: plugin.version, version, ref, sha: commit });
       manifests.push(manifest);
     } catch (error) {
       throw new CatalogError(plugin.name + ': ' + errorMessage(error));
     }
   }
-  return { updates, manifests };
+  if (comparison && comparison.pinned.name !== comparison.manifest.name) {
+    requireThat(!manifests.some((manifest, index) => index !== candidate.index && manifest.name === comparison.pinned.name),
+      'Duplicate runtime package name in the pinned catalog.');
+  }
+  return { updates, manifests, comparison };
 }
 
 /** Resolves to each plugin's pinned `package.json`, in catalog order. */
@@ -403,5 +431,9 @@ export async function validateRemoteCatalog(catalog, options) {
 }
 
 export async function discoverUpdates(catalog, held, options) {
-  return (await inspectRemote(catalog, options, held)).updates;
+  return (await inspectRemote(catalog, options, { held })).updates;
+}
+
+export async function inspectProposedRelease(catalog, index, version, report, options) {
+  return (await inspectRemote(catalog, options, { candidate: { index, version, report } })).comparison;
 }

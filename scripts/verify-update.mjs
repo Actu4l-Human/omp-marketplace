@@ -48,6 +48,10 @@ function installs(manifest) {
       ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1)) : value);
 }
 
+export function samePackageInstall(before, after) {
+  return installs(before) === installs(after);
+}
+
 function successfulChecks(result, id, head) {
   const jobs = result?.jobs;
   return Array.isArray(jobs) && result.total_count === jobs.length
@@ -95,7 +99,7 @@ export async function verifyUpdate({ runId, attempt, base, botId, cwd, ...option
   // Verifying the pins on main also catches a current release whose tag moved or disappeared.
   const pinned = await validateRemoteCatalog(parseCatalog(current), options);
   for (const [index, plugin] of next.plugins.entries()) {
-    requireThat(installs(proposed[index]) === installs(pinned[index]),
+    requireThat(samePackageInstall(pinned[index], proposed[index]),
       plugin.name + ': Release changes what its package installs. Review it and merge it yourself.');
   }
   return { number: pr.number, head };

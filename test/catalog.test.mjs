@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseCatalog, parseHolds, rejectHeld, validateRemoteCatalog } from '../scripts/catalog.mjs';
+import { runReleaseCheck } from '../scripts/check-release.mjs';
 import { runUpdateCheck } from '../scripts/check-updates.mjs';
 import { releasePins, verifyUpdate } from '../scripts/verify-update.mjs';
 
@@ -252,6 +253,53 @@ async function localCatalog(t, data = catalog()) {
   await writeFile(file, original);
   return { dir, file, original };
 }
+
+test('publisher preflight reports the outcome for an exact published tag', async t => {
+  const { dir, file, original } = await localCatalog(t);
+  const holds = join(dir, 'release-holds.json');
+  const normal = [release('v4.2.0'), release('v4.3.0')];
+  const cases = [
+    { label: 'eligible', status: 0, verdict: /merges automatically/i, reasons: [
+      /Repository identity: Actu4l-Human\/omp-omniroute/, /Published stable release: v4\.3\.0/,
+      /Release tag and commit: v4\.3\.0 at b{40}/, /package\.json version, license, runtime name and omp\.extensions:/,
+      /omp\.compatibility\.host: >=19\.8\.10/, /Catalog description: Matches/, /Package install: Unchanged/,
+    ] },
+    { label: 'higher minimum', status: 0, verdict: /needs a maintainer/i,
+      change: p => { p.omp.compatibility.host = '>=19.9.0'; },
+      reasons: [/validate will fail.*until the description changes/i, /Requires OMP 19\.9\.0 or newer/] },
+    { label: 'dependencies', status: 0, verdict: /needs a maintainer/i,
+      change: p => { p.dependencies = { leftpad: '1.0.0' }; },
+      reasons: [/proposed but will not merge automatically/i] },
+    { label: 'held', held: ['omniroute@4.3.0'], status: 1, verdict: /fails/i, reasons: [/held in release-holds\.json/i] },
+    { label: 'older', tag: 'v4.1.0', releases: [...normal, release('v4.1.0')], status: 1, verdict: /fails/i,
+      reasons: [/not newer than.*4\.2\.0/i] },
+    { label: 'already pinned', tag: 'v4.2.0', status: 1, verdict: /fails/i, reasons: [/not newer than.*4\.2\.0/i] },
+    { label: 'draft', releases: [normal[0], release('v4.3.0', { draft: true })], status: 1, verdict: /fails/i,
+      reasons: [/not a published stable GitHub release/i] },
+    { label: 'missing', releases: [normal[0]], status: 1, verdict: /fails/i, reasons: [/release.*HTTP 404/i] },
+    { label: 'unlisted', repo: owner + '/not-listed', status: 1, verdict: /fails/i, reasons: [/not listed/i] },
+    { label: 'invalid tag', tag: 'v4.3.0-rc.1', status: 1, verdict: /fails/i, reasons: [/usage:/i] },
+    { label: 'invalid host range', status: 1, verdict: /fails/i,
+      change: p => { p.omp.compatibility.host = '>=19.8.10 <20'; }, reasons: [/omp\.compatibility\.host as >=X\.Y\.Z/] },
+    { label: 'unsafe response body', status: 1, verdict: /fails/i,
+      intercept: path => path === repoPath ? new Response('private response data', { status: 403 }) : undefined,
+      reasons: [/repository.*HTTP 403/i] },
+  ];
+  for (const row of cases) await t.test(row.label, async () => {
+    await writeFile(holds, JSON.stringify(row.held ?? []));
+    const lines = [];
+    const tag = row.tag ?? 'v4.3.0';
+    const api = github({ releases: row.releases ?? normal, candidateVersion: tag.slice(1), intercept: row.intercept,
+      change: manifest => { if (manifest.version !== '4.2.0') row.change?.(manifest); } });
+    const status = await runReleaseCheck([row.repo ?? owner + '/omp-omniroute', tag],
+      { file, holds, log: line => lines.push(line), ...api });
+    assert.equal(status, row.status);
+    assert.match(lines.at(-1), row.verdict);
+    for (const reason of row.reasons ?? []) assert.match(lines.join('\n'), reason);
+    assert.doesNotMatch(lines.join('\n'), /private response data/);
+  });
+  assert.equal(await readFile(file, 'utf8'), original, 'preflight must not change the catalog');
+});
 
 test('update check picks the greatest published stable SemVer across pages, peels its tag, and is idempotent', async t => {
   const { file, original } = await localCatalog(t);

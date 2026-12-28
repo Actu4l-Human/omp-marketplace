@@ -8,4 +8,6 @@ This marketplace curates independently maintained TypeScript extensions. Request
 4. Update the README table and [compatibility matrix](docs/compatibility.md). Include an observable plugin-specific CLI check using only disposable profiles and fixtures. Keep the generic smoke install loop working for every listing.
 5. Run `npm test`, `npm run validate`, `npm run build` and, **after reviewing the executable sources**, `npm run smoke`. Document the OS and host versions tested. Never paste tokens, private hostnames, chat content or raw logs into a PR.
 
+For an already listed repository, run `npm run check-release -- <owner/repo> <vX.Y.Z>` from the marketplace checkout after publishing. It checks the release without editing the catalog.
+
 The storefront reads the catalog directly; no separate plugin list or copied release source belongs in `site/`. Use issue reports for ordinary setup failures and [private reporting](SECURITY.md) for security concerns.

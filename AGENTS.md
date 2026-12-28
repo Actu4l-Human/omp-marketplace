@@ -11,6 +11,7 @@
 - `release-holds.json`: Reviewed list of rejected releases as `name@X.Y.Z`. The updater skips them, and neither `validate` nor the verifier accepts a catalog that pins one.
 - `scripts/validate.mjs`: CLI entry point for offline (`--offline`) and live GitHub catalog validation, including the holds file.
 - `scripts/check-updates.mjs`: Discovers newer published stable SemVer releases that are not held for cataloged plugins (including `omp-plugin-released` dispatch handling) and optionally writes updated pins (`--write`).
+- `scripts/check-release.mjs`: Read-only preflight for one published plugin tag against the catalog, release holds and auto-merge rules.
 - `scripts/verify-update.mjs`: `workflow_run` verifier that validates automated catalog-only release PRs from `actu4l-automation[bot]` after all required CI checks succeed. It rechecks the pins on `main` and refuses a held release or one that changes what its package installs.
 - `scripts/build.mjs`: Copies the explicit public storefront allowlist (`site/index.html`, `site/styles.css`, `site/app.js`, `site/assets/mark.svg`, and `.omp-plugin/marketplace.json`) into `dist/` for GitHub Pages.
 - `scripts/download-omp.mjs`: Downloads and verifies standalone OMP release binaries for CI smoke testing.
@@ -46,6 +47,9 @@ npm run check-updates
 
 # Update .omp-plugin/marketplace.json with newer stable release pins
 npm run check-updates -- --write
+
+# Preflight a published release from a listed plugin repository
+npm run check-release -- <owner/repo> <vX.Y.Z>
 
 # Validate offline and build the static GitHub Pages artifact in dist/
 npm run build
