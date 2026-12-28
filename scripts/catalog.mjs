@@ -323,14 +323,23 @@ function declaredMinimum(manifest) {
 
 // The updater rewrites pins only, so the minimum in a description goes stale when a release changes it.
 // Only the requirement sentence is compared: free text can mention other OMP versions.
-export function verifyStatedMinimum(description, minimum) {
-  const stated = [...description.matchAll(/Requires OMP (\d+(?:\.\d+)*) or newer/g)].map(match => match[1]);
-  requireThat(stated.length > 0, 'Description must include "Requires OMP ' + minimum + ' or newer", the minimum that the pinned release declares.');
-  for (const version of stated) {
-    const parts = version.split('.');
+export function descriptionMinimum(description, expected) {
+  let minimum;
+  for (const [, stated] of description.matchAll(/Requires OMP (\d+(?:\.\d+)*) or newer/g)) {
+    const parts = stated.split('.');
     while (parts.length < 3) parts.push('0');
-    requireThat(parts.join('.') === minimum, 'Description names OMP ' + version + ', but the pinned release requires OMP ' + minimum + ' or newer.');
+    const version = parts.join('.');
+    if (expected !== undefined) {
+      requireThat(version === expected, 'Description names OMP ' + stated + ', but the pinned release requires OMP ' + expected + ' or newer.');
+    } else {
+      requireThat(stableVersion(version), 'Description names an invalid OMP minimum.');
+      requireThat(minimum === undefined || version === minimum, 'Description names conflicting OMP minimums.');
+    }
+    minimum = version;
   }
+  requireThat(minimum, expected === undefined ? 'Description must include "Requires OMP X.Y.Z or newer".'
+    : 'Description must include "Requires OMP ' + expected + ' or newer", the minimum that the pinned release declares.');
+  return minimum;
 }
 
 async function verifyPackage(get, commit, version, license) {
@@ -405,10 +414,10 @@ async function inspectRemote(catalog, options, { held, candidate } = {}) {
       if (version === plugin.version || target) {
         const minimum = declaredMinimum(manifest);
         report?.('omp.compatibility.host', '>=' + minimum);
-        if (version === plugin.version) verifyStatedMinimum(plugin.description, minimum);
+        if (version === plugin.version) descriptionMinimum(plugin.description, minimum);
         if (target) {
           const pinned = version === plugin.version ? manifest : (await inspectPackage(get, plugin, plugin.version)).manifest;
-          if (pinned !== manifest) verifyStatedMinimum(plugin.description, declaredMinimum(pinned));
+          if (pinned !== manifest) descriptionMinimum(plugin.description, declaredMinimum(pinned));
           comparison = { minimum, manifest, pinned };
         }
       }

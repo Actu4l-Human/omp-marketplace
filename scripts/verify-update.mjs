@@ -15,6 +15,7 @@ const checks = [
   'validate', 'scan',
   'Install on ubuntu-latest (OMP latest)',
   'Install on windows-latest (OMP latest)',
+  'Install on ubuntu-latest (OMP minimum)',
 ];
 
 function requireThat(ok, message) {

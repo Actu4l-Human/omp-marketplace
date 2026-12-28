@@ -4,9 +4,10 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { parseCatalog, parseHolds, rejectHeld, validateRemoteCatalog } from '../scripts/catalog.mjs';
+import { descriptionMinimum, parseCatalog, parseHolds, rejectHeld, validateRemoteCatalog } from '../scripts/catalog.mjs';
 import { runReleaseCheck } from '../scripts/check-release.mjs';
 import { runUpdateCheck } from '../scripts/check-updates.mjs';
+import { ompReleaseTags } from '../scripts/download-omp.mjs';
 import { releasePins, verifyUpdate } from '../scripts/verify-update.mjs';
 
 const owner = 'Actu4l-Human';
@@ -191,6 +192,26 @@ test('remote validation requires the description to state the pinned minimum as 
     await assert.rejects(validate(description, '>=19.8.10'),
       /omniroute: Description must include "Requires OMP 19\.8\.10 or newer"/, description);
   }
+});
+
+test('catalog descriptions yield the validated minimum OMP version', () => {
+  assert.equal(descriptionMinimum('Tested on OMP 99.0.0. Requires OMP 19.8.6 or newer.'), '19.8.6');
+  assert.equal(descriptionMinimum('Requires OMP 19.8 or newer. Requires OMP 19.8.0 or newer.'), '19.8.0');
+  assert.throws(() => descriptionMinimum('Tested on OMP 19.8.6.'), /Requires OMP/);
+  assert.throws(() => descriptionMinimum('Requires OMP 19.8.6 or newer. Requires OMP 19.8.10 or newer.'), /conflict/i);
+  assert.throws(() => descriptionMinimum('Requires OMP 019.8.6 or newer.'), /invalid/i);
+});
+
+test('minimum OMP downloads select one exact tag per distinct plugin minimum', () => {
+  const plugins = [
+    { description: 'Requires OMP 19.8.10 or newer.' },
+    { description: 'Requires OMP 19.8.6 or newer.' },
+    { description: 'Requires OMP 19.8.10 or newer. Tested on OMP 20.0.0.' },
+  ];
+  assert.deepEqual(ompReleaseTags('minimum', plugins), ['v19.8.10', 'v19.8.6']);
+  assert.deepEqual(ompReleaseTags('latest'), ['latest']);
+  assert.deepEqual(ompReleaseTags('v19.8.6'), ['v19.8.6']);
+  assert.throws(() => ompReleaseTags('v19.8.6-rc.1'), /stable OMP tag/);
 });
 
 test('remote validation rejects a pinned release that does not declare its minimum as >=X.Y.Z', async () => {
@@ -441,7 +462,8 @@ async function proposal(t, held = []) {
   };
   const pr = {number: 12, state: 'open', draft: false, user: bot,
     head: {repo, ref: branch, sha: head}, base: {repo, ref: 'main', sha: base}};
-  const jobs = ['validate', 'scan', 'Install on ubuntu-latest (OMP latest)', 'Install on windows-latest (OMP latest)', 'pages'].map(name =>
+  const jobs = ['validate', 'scan', 'Install on ubuntu-latest (OMP latest)', 'Install on windows-latest (OMP latest)',
+    'Install on ubuntu-latest (OMP minimum)', 'pages'].map(name =>
     ({name, status: 'completed', run_id: run.id, head_sha: head, conclusion: name === 'pages' ? 'skipped' : 'success'}));
   const state = {run, pr, jobs: {jobs, total_count: jobs.length}};
   async function check(change = () => {}, manifestChange, publisher) {
@@ -496,8 +518,19 @@ test('ignore closed and draft PRs, reject untrusted runs, stale heads and incomp
     f => f.jobs.jobs[3].run_id++,
     f => { f.jobs.jobs.shift(); f.jobs.total_count--; },
     f => f.jobs.total_count++,
-    f => f.jobs.jobs[4].conclusion = 'success',
+    f => f.jobs.jobs.find(job => job.name === 'pages').conclusion = 'success',
   ]) await assert.rejects(check(change), /successful Marketplace|same-repository|must have succeeded/);
+});
+
+test('reject a release proposal if the minimum OMP installation check is missing or skipped', async t => {
+  const {check} = await proposal(t);
+  const name = 'Install on ubuntu-latest (OMP minimum)';
+  await assert.rejects(check(f => {
+    f.jobs.jobs = f.jobs.jobs.filter(job => job.name !== name);
+    f.jobs.total_count = f.jobs.jobs.length;
+  }), /Every Marketplace PR check must have succeeded/);
+  await assert.rejects(check(f => { f.jobs.jobs.find(job => job.name === name).conclusion = 'skipped'; }),
+    /Every Marketplace PR check must have succeeded/);
 });
 
 test('reject additional files, extra commits and a branch name that does not match the catalog blob', async t => {

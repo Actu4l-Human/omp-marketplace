@@ -92,4 +92,4 @@ jobs:
           gh auth setup-git
           git push origin "HEAD:refs/heads/$branch"
           gh pr create --base main --head "$branch" --title 'chore: update verified plugin releases' \
-            --body 'The marketplace automatically squash-merges verified OmniRoute and Observability pins after all four required checks pass on this commit. Convert to draft or close to stop the merge. Closing suppresses only this catalog revision. To keep a release out, add it to release-holds.json. Other changes need manual review.'
+            --body 'The marketplace automatically squash-merges verified OmniRoute and Observability pins after all five required checks pass on this commit. Convert to draft or close to stop the merge. Closing suppresses only this catalog revision. To keep a release out, add it to release-holds.json. Other changes need manual review.'

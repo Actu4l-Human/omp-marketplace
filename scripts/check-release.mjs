@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url';
-import { CatalogError, catalogFile, compareVersions, errorMessage, holdsFile, inspectProposedRelease,
-  isAutomatedPlugin, readCatalog, readHolds, rejectHeld, stableVersion, verifyStatedMinimum } from './catalog.mjs';
+import { CatalogError, catalogFile, compareVersions, descriptionMinimum, errorMessage, holdsFile, inspectProposedRelease,
+  isAutomatedPlugin, readCatalog, readHolds, rejectHeld, stableVersion } from './catalog.mjs';
 import { samePackageInstall } from './verify-update.mjs';
 
 export async function runReleaseCheck(args, { file = catalogFile, holds = holdsFile, log = console.log, ...github } = {}) {
@@ -35,7 +35,7 @@ export async function runReleaseCheck(args, { file = catalogFile, holds = holdsF
     if (!automated) note('Automation', 'The updater does not propose releases for this listing.', manual);
     const { minimum, manifest, pinned } = await inspectProposedRelease(catalog, index, version, pass, github);
     try {
-      verifyStatedMinimum(plugin.description, minimum);
+      descriptionMinimum(plugin.description, minimum);
       pass('Catalog description', 'Matches the declared minimum OMP ' + minimum + '.');
     } catch (error) {
       note('Catalog description', errorMessage(error) + ' validate will fail on the catalog PR until the description changes. '

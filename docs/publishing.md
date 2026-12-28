@@ -30,7 +30,7 @@ Check the publisher's notification run and the marketplace's [release checks](ht
 - Only `.omp-plugin/marketplace.json` changes. Only `version`, `source.ref` and `source.sha` may change on the existing `omniroute` and `observability` entries from `Actu4l-Human/omp-omniroute` and `Actu4l-Human/omp-observability`. Versions must increase. The verifier rechecks public releases, tag targets, package manifests, licenses, entry points, the `>=X.Y.Z` minimum that each release declares and the minimum OMP version stated in each description. It rechecks the releases pinned on `main` in the same way, so a current release whose tag moved or disappeared stops the update.
 - No release changes a `package.json` field that decides what OMP installs: `dependencies`, `optionalDependencies`, `peerDependencies`, `peerDependenciesMeta`, `bundleDependencies`, `bundledDependencies`, `overrides`, `resolutions`, `patchedDependencies`, `workspaces`, `catalog` or `catalogs`. Key order is not a change.
 - `release-holds.json` on `main` does not hold any release in the proposal.
-- `validate`, `scan` and both Windows and Ubuntu installation jobs for OMP latest explicitly succeeded on the same head. A skipped installation fails this requirement. The Pages job runs after merge.
+- All five checks succeeded on the same head: `validate`, `scan`, `Install on ubuntu-latest (OMP latest)`, `Install on windows-latest (OMP latest)` and `Install on ubuntu-latest (OMP minimum)`. A skipped installation fails this requirement. The Pages job runs after merge.
 - The App checks the live PR again and requests a squash merge pinned to the verified head SHA. The normal `main` ruleset still applies. No approval or bypass is granted.
 
 ### Pause or recover
@@ -57,11 +57,13 @@ npm run smoke
 
 `--write` changes only the catalog. The network checks use GitHub's public API. An optional `GH_TOKEN` raises API limits; never paste it into a file. `npm run smoke` executes plugins from the catalog. Review them first. Set `OMP_BIN` to the path of a standalone OMP binary or put `omp` on PATH. `npm run smoke -- --published` uses the real public marketplace instead of the checkout and expects it to match the checked-out catalog.
 
+To smoke-test each plugin on its declared minimum, set `RUNNER_TEMP` to a fresh temporary directory. Run `node scripts/download-omp.mjs minimum` to download and verify one binary per distinct minimum. After the downloads succeed, keep the same `RUNNER_TEMP` and run `npm run smoke -- --minimum`. Each plugin uses its own disposable profile and exactly the OMP version in its catalog description.
+
 ## Repository settings
 
-The `main` ruleset requires an up-to-date PR with `validate`, `scan` and both Ubuntu/Windows `OMP latest` installation checks from GitHub Actions. Direct pushes, force pushes and deletion are blocked for everyone, including administrators. No second reviewer is required. Keep the ruleset and `scripts/verify-update.mjs` in sync with the job names in `ci.yml`.
+The `main` ruleset requires an up-to-date PR with `validate`, `scan` and both Ubuntu/Windows `OMP latest` installation checks from GitHub Actions. A maintainer must also add `Install on ubuntu-latest (OMP minimum)` to the ruleset's required status checks. Until then, only the auto-merge verifier enforces the new check. Direct pushes, force pushes and deletion are blocked for everyone, including administrators. No second reviewer is required. Keep the ruleset and `scripts/verify-update.mjs` in sync with the job names in `ci.yml`.
 
-PRs and manual runs test the catalog, validate GitHub releases and build the storefront. Installation tests start after validation; the secret scan runs independently. A manual run on `main` deploys only after all three jobs succeed. A failed or cancelled build never deploys.
+PRs and manual runs test the catalog, validate GitHub releases and build the storefront. Installation tests start after validation; the secret scan runs independently. A manual run on `main` deploys only after validation, the scan and all three installation checks succeed. A failed or cancelled build never deploys.
 
 Keep the default workflow token read-only. The proposal and merge jobs mint separate short-lived App tokens scoped to this repository. The proposal needs contents and pull requests write access. The merge needs contents write and pull requests read access. Only the merge job requests a merge. The App's merge triggers the normal push to `main` and the Pages deployment.
 
