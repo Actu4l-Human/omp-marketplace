@@ -163,8 +163,22 @@ test('remote validation rejects a description that names an OMP version other th
   await validateRemoteCatalog(stale, github({ change: host('>=19.8.4') }));
   await assert.rejects(validateRemoteCatalog(stale, github({ change: host('>=19.8.10') })),
     /omniroute: Description names OMP 19\.8\.4, but the pinned release requires OMP 19\.8\.10 or newer/);
-  await assert.rejects(validateRemoteCatalog(described('Needs OMP v19.8.4+'), github({ change: host('>=19.8.10') })),
-    /names OMP 19\.8\.4/);
+  const mismatched = [
+    ['Needs OMP v19.8.4+', '19.8.4'],
+    ['Requires OMP 19.9 or newer', '19.9'],
+    ['requires omp 19.8.4', '19.8.4'],
+    ['Requires OMP19.8.4', '19.8.4'],
+    ['Requires OMP-19.8.4', '19.8.4'],
+    ['Requires OMP\u00a019.8.4', '19.8.4'],
+    ['Requires Oh My Pi 19.8.4 or newer', '19.8.4'],
+    ['Requires OMP 19.8.10.1', '19.8.10.1'],
+    ['Requires OMP 19.8.10 or newer. Tested on OMP 19.8.15.', '19.8.15'],
+  ];
+  for (const [description, named] of mismatched) {
+    await assert.rejects(validateRemoteCatalog(described(description), github({ change: host('>=19.8.10') })),
+      new RegExp('names OMP ' + named.replaceAll('.', '\\.') + ','), description);
+  }
+  await validateRemoteCatalog(described('Built for OMP 19. Requires OMP 19.8.10.'), github({ change: host('>=19.8.10') }));
   for (const change of [undefined, host('^19.8.4'), host('>=19.8'), host(19)]) {
     await assert.rejects(validateRemoteCatalog(stale, github({ change })), /does not declare omp\.compatibility\.host/);
   }

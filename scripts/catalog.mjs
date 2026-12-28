@@ -285,7 +285,7 @@ async function packageManifest(get, entry) {
 
 // The updater rewrites pins only, so an OMP version named in a description goes stale when a release changes its minimum.
 function verifyStatedMinimum(description, manifest) {
-  const stated = [...description.matchAll(/\bOMP v?(\d+\.\d+\.\d+)/g)].map(match => match[1]);
+  const stated = [...description.matchAll(/\b(?:OMP|Oh My Pi)[\s-]*v?(\d+(?:\.\d+)+)/gi)].map(match => match[1]);
   if (stated.length === 0) return;
   const host = manifest.omp?.compatibility?.host;
   const minimum = typeof host === 'string' && host.startsWith('>=') && stableVersion(host.slice(2)) ? host.slice(2) : undefined;
