@@ -10,12 +10,12 @@
     {
       "name": "omniroute",
       "description": "Requires OMP 19.8.10 or newer. Connect to a self-hosted OmniRoute gateway for model discovery, streaming chat, tools, media and usage reports.",
-      "version": "7.7.2",
+      "version": "7.7.4",
       "source": {
         "source": "github",
         "repo": "Actu4l-Human/omp-omniroute",
-        "ref": "v7.7.2",
-        "sha": "414a6ffb59a65828b85b9fe79c29e6b802f6b16e"
+        "ref": "v7.7.4",
+        "sha": "02dbfebb88f6012dc4e046c4cb62699ac9c1b861"
       },
       "author": {
         "name": "Actu4l-Human"
@@ -38,12 +38,12 @@
     {
       "name": "observability",
       "description": "Requires OMP 19.8.6 or newer. Export OpenTelemetry traces and metrics to your own gateway. Off by default. Enabling full capture includes prompts, replies, paths and tool data.",
-      "version": "3.0.12",
+      "version": "3.0.13",
       "source": {
         "source": "github",
         "repo": "Actu4l-Human/omp-observability",
-        "ref": "v3.0.12",
-        "sha": "674a7cefb864234a9cd4c3d9cdb48f150f559739"
+        "ref": "v3.0.13",
+        "sha": "a7460857f078d0ff79d63c4cac1efef6fe8533c7"
       },
       "author": {
         "name": "Actu4l-Human"
