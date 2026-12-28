@@ -1,6 +1,7 @@
 import { open } from 'node:fs/promises';
 
 export const catalogFile = new URL('../.omp-plugin/marketplace.json', import.meta.url);
+export const holdsFile = new URL('../release-holds.json', import.meta.url);
 const owner = 'Actu4l-Human';
 const automated = new Map([
   ['omniroute', 'Actu4l-Human/omp-omniroute'],
@@ -118,13 +119,12 @@ export function parseCatalog(text) {
   return validateCatalog(value);
 }
 
-export async function readCatalog(file = catalogFile) {
-  let text;
+async function readText(file, label, name) {
   try {
     const handle = await open(file, 'r');
     try {
       const info = await handle.stat();
-      requireThat(info.isFile() && info.size <= maxCatalogBytes, 'Catalog must be a regular file within the size limit.');
+      requireThat(info.isFile() && info.size <= maxCatalogBytes, label + ' must be a regular file within the size limit.');
       const bytes = Buffer.allocUnsafe(info.size + 1);
       let offset = 0;
       while (offset < bytes.length) {
@@ -132,16 +132,46 @@ export async function readCatalog(file = catalogFile) {
         if (bytesRead === 0) break;
         offset += bytesRead;
       }
-      requireThat(offset === info.size, 'Catalog size changed during the read; try again.');
-      text = decoder.decode(bytes.subarray(0, offset));
+      requireThat(offset === info.size, label + ' size changed during the read; try again.');
+      return decoder.decode(bytes.subarray(0, offset));
     } finally {
       await handle.close();
     }
   } catch (error) {
     if (error instanceof CatalogError) throw error;
-    throw new CatalogError('Could not read .omp-plugin/marketplace.json as UTF-8.');
+    throw new CatalogError('Could not read ' + name + ' as UTF-8.');
   }
+}
+
+export async function readCatalog(file = catalogFile) {
+  const text = await readText(file, 'Catalog', '.omp-plugin/marketplace.json');
   return { text, catalog: parseCatalog(text) };
+}
+
+// Releases a maintainer rejected, as name@X.Y.Z. Discovery skips them and no catalog may pin one.
+export function parseHolds(text) {
+  let value;
+  try { value = JSON.parse(text); }
+  catch { throw new CatalogError('release-holds.json is not valid JSON.'); }
+  requireThat(Array.isArray(value) && value.length <= 100 && new Set(value).size === value.length
+    && value.every(entry => {
+      const [name, version, ...rest] = typeof entry === 'string' ? entry.split('@') : [];
+      return rest.length === 0 && marketName.test(name ?? '') && stableVersion(version);
+    }), 'release-holds.json must list at most 100 unique name@X.Y.Z entries.');
+  return new Set(value);
+}
+
+export async function readHolds(file = holdsFile) {
+  return parseHolds(await readText(file, 'Holds', 'release-holds.json'));
+}
+
+export function rejectHeld(catalog, held) {
+  const listed = new Set(catalog.plugins.map(plugin => plugin.name));
+  // A hold that names no listed plugin holds nothing, so a typo must not pass.
+  for (const entry of held) requireThat(listed.has(entry.split('@')[0]), 'release-holds.json names a plugin that is not listed: ' + entry + '.');
+  for (const { name, version } of catalog.plugins) {
+    requireThat(!held.has(name + '@' + version), name + ': ' + version + ' is held in release-holds.json.');
+  }
 }
 
 async function readJsonResponse(response, signal, label) {
@@ -213,7 +243,7 @@ export function compareVersions(a, b) {
   return 0;
 }
 
-async function latestVersion(get, pinned) {
+async function latestVersion(get, { name, version: pinned }, held) {
   let best = pinned;
   // Use only the continuation bit from GitHub. Never follow a response-supplied URL.
   for (let page = 1; page <= 20; page++) {
@@ -223,7 +253,7 @@ async function latestVersion(get, pinned) {
       const tag = release?.tag_name;
       if (!isPublishedRelease(release) || typeof tag !== 'string' || !tag.startsWith('v')) continue;
       const version = tag.slice(1);
-      if (stableVersion(version) && compareVersions(version, best) > 0) best = version;
+      if (stableVersion(version) && !held.has(name + '@' + version) && compareVersions(version, best) > 0) best = version;
     }
     if (!/;\s*rel="next"/.test(link ?? '')) return best;
   }
@@ -335,11 +365,13 @@ async function verifyPackage(get, commit, version, license) {
   return manifest;
 }
 
-async function inspectRemote(catalog, options, discover) {
+// With `held`, also discover each plugin's newest release that is not held.
+async function inspectRemote(catalog, options, held) {
   validateCatalog(catalog);
   const api = githubClient(options);
   const names = new Set();
   const updates = [];
+  const manifests = [];
   for (const [index, plugin] of catalog.plugins.entries()) {
     const { repo, ref, sha: pin } = plugin.source;
     const get = (suffix, label) => api(repo, suffix, label);
@@ -348,7 +380,7 @@ async function inspectRemote(catalog, options, discover) {
       requireThat(repository?.owner?.login === owner && typeof repository.full_name === 'string'
         && repository.full_name.toLowerCase() === repo.toLowerCase() && repository.private === false,
         'GitHub did not confirm the allowlisted public repository identity.');
-      const version = discover ? await latestVersion(get, plugin.version) : plugin.version;
+      const version = held ? await latestVersion(get, plugin, held) : plugin.version;
       const wanted = 'v' + version;
       const commit = await releaseCommit(get, wanted);
       if (wanted === ref) requireThat(commit === pin, 'Release tag does not match the pinned commit.');
@@ -357,17 +389,19 @@ async function inspectRemote(catalog, options, discover) {
       // A newer release may change the minimum. Its proposal fails this check until the description changes.
       if (wanted === ref) verifyStatedMinimum(plugin.description, manifest);
       if (wanted !== ref) updates.push({ index, name: plugin.name, previous: plugin.version, version, ref: wanted, sha: commit });
+      manifests.push(manifest);
     } catch (error) {
       throw new CatalogError(plugin.name + ': ' + errorMessage(error));
     }
   }
-  return updates;
+  return { updates, manifests };
 }
 
+/** Resolves to each plugin's pinned `package.json`, in catalog order. */
 export async function validateRemoteCatalog(catalog, options) {
-  await inspectRemote(catalog, options, false);
+  return (await inspectRemote(catalog, options)).manifests;
 }
 
-export function discoverUpdates(catalog, options) {
-  return inspectRemote(catalog, options, true);
+export async function discoverUpdates(catalog, held, options) {
+  return (await inspectRemote(catalog, options, held)).updates;
 }
