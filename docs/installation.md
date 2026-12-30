@@ -4,9 +4,9 @@ Use a current stable OMP and Git. The [compatibility page](compatibility.md) exp
 
 ## Observability
 
-Use OMP 19.8.6 or newer. Close any manual telemetry client, back up its state and remove it using its own instructions before installing another owner of `/otel`. Add the marketplace once, then run `omp plugin install observability@actu4l-human`. Restart and check `/otel doctor`. The first launch should report that capture is disabled. Review [permissions and configuration](https://github.com/Actu4l-Human/omp-observability#configure-one-profile) before opting into full content export.
+Run `omp --version`. Upgrade to stable OMP 19.9.0 or newer before installing Observability 3.0.19. Older hosts leave capture disabled. Close any manual telemetry client, back up its state and remove it using its own instructions before installing another owner of `/otel`. Add the marketplace once, then run `omp plugin install observability@actu4l-human`. Restart and check `/otel doctor`. The first launch should report that capture is disabled. Review [permissions and configuration](https://github.com/Actu4l-Human/omp-observability#configure-one-profile) before opting into full content export.
 
-After refreshing the marketplace use `omp plugin upgrade observability@actu4l-human` and restart. To remove, stop capture and close active sessions before running `omp plugin uninstall observability@actu4l-human`. Retire the local credentials and usage files separately.
+For an existing marketplace installation, run `omp plugin marketplace update actu4l-human` and `omp plugin upgrade observability@actu4l-human`. Open a new session and run `/otel doctor`. Sessions already in progress keep their loaded extension. To remove, stop capture and close active sessions before running `omp plugin uninstall observability@actu4l-human`. Retire the local credentials and usage files separately.
 
 ## Upgrading OmniRoute
 

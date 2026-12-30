@@ -6,7 +6,7 @@ Install independently released [Oh My Pi](https://github.com/can1357/oh-my-pi) p
 
 ## Install Observability
 
-**Observability requires OMP 19.8.6 or newer.** It starts disabled. Add this marketplace once per profile, then install the plugin.
+**Observability requires OMP 19.9.0 or newer.** It starts disabled. Add this marketplace once per profile, then install the plugin.
 
 ```sh
 omp plugin marketplace add Actu4l-Human/omp-marketplace
