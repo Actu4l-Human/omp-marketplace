@@ -5,9 +5,9 @@ The catalog targets OMP's [native marketplace](https://github.com/can1357/oh-my-
 | Plugin | Minimum OMP | Runtime | Configuration |
 | --- | --- | --- | --- |
 | [OmniRoute 8](https://github.com/Actu4l-Human/omp-omniroute) | 19.9.0 | TypeScript extension via `omp.extensions` | [Sign-in, permissions and controls](https://github.com/Actu4l-Human/omp-omniroute/blob/main/docs/configuration.md) |
-| [Observability](https://github.com/Actu4l-Human/omp-observability) | 19.8.6 | TypeScript extension via `omp.extensions` | [Opt-in, permissions and privacy](https://github.com/Actu4l-Human/omp-observability#configure-one-profile) |
+| [Observability](https://github.com/Actu4l-Human/omp-observability) | 19.9.0 | TypeScript extension via `omp.extensions` | [Opt-in, permissions and privacy](https://github.com/Actu4l-Human/omp-observability#configure-one-profile) |
 
-Observability registers local upgrade guidance on older hosts. On supported hosts, a fresh installation registers `/otel` with capture disabled. Marketplace smoke checks use disposable profiles to check both behaviors without a telemetry token.
+Observability registers local upgrade guidance on older hosts. On supported hosts, a fresh installation registers `/otel` with capture disabled. Marketplace smoke checks exercise the disabled state on the minimum and latest stable OMP releases in disposable profiles without an ingest token. The plugin’s own tests cover older hosts.
 
 Use a stable OMP release. The marketplace can install a plugin even when the host is too old to run it. OmniRoute refuses to activate on unsupported hosts and offers local upgrade guidance. See [upgrading OmniRoute](installation.md#upgrading-omniroute). Node 24 is used for catalog maintenance and tests, not required by the installer for OmniRoute.
 
